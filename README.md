@@ -2,6 +2,8 @@
 
 **Live at [https://living-dc.fly.dev](https://living-dc.fly.dev)**
 
+Not affiliated with or endorsed by WMATA or the District of Columbia. Not for navigation.
+
 **A miniature of Washington, DC that runs on the real city's data.** Built on [Living Boston](https://github.com/RealMithrandir/living-boston) by Philip Anderson. Part of [Living World](https://world.pja.fyi).
 
 By [Ankit Badatala](https://github.com/asbadatala). This repository tracks the DC port; the upstream engine is merged from [RealMithrandir/living-boston](https://github.com/RealMithrandir/living-boston) via an `upstream` remote.
