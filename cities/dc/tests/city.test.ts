@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { check, CITY } from '../../../shared/city.ts';
-import { ROOT } from '../../../server/src/core/load.ts';
+import { loadRegistry, ROOT, sourcePanelLines, sourcesForPanel } from '../../../server/src/core/load.ts';
 import { toLat, toLon, toX, toZ } from '../../../shared/geo.ts';
 
 const manifestPath = join(ROOT, 'cities/dc/bake/landmarks.json');
@@ -227,6 +227,15 @@ describe('loading boot skyline', () => {
     expect(height / base).toBeLessThan(11.5);
     expect((s0[0] - b0[0]) * 2 / base).toBeCloseTo(1 - 34.5 / 55, 1);
     expect((b0[1] - s0[1]) / height).toBeCloseTo(500 / 555, 1);
+  });
+});
+
+describe('data sources panel', () => {
+  it('lists no entry whose panel text names Boston or Logan', () => {
+    for (const r of sourcesForPanel(loadRegistry())) {
+      const text = sourcePanelLines(r).join('\n');
+      expect(text, r.id).not.toMatch(/Boston|Logan/i);
+    }
   });
 });
 
