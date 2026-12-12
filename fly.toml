@@ -1,4 +1,4 @@
-# Fly.io app for Living DC (setup only until FLY_API_TOKEN and first deploy).
+# Fly.io app for Living DC.
 app = 'living-dc'
 primary_region = 'iad'
 

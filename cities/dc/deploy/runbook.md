@@ -9,7 +9,7 @@ Staging and production use the same layout: one VPS, Docker Compose (`tunnel` pr
 | Install directory | `/opt/living-dc` |
 | Compose files | `compose.yaml` + `cities/dc/deploy/compose.override.yaml` |
 | From your laptop | `cities/dc/deploy/push.sh ubuntu@SERVER tunnel` |
-| From GitHub Actions | Workflow `dc-deploy.yml` (needs repository secrets; see `DEPLOY.md`) |
+| From GitHub Actions | [`deploy.yml`](../../../.github/workflows/deploy.yml) — Fly.io only (`check` on `main`, then `flyctl deploy`; needs `FLY_API_TOKEN`). See [`DEPLOY.md`](../DEPLOY.md). |
 
 ## Pre-flight
 
@@ -77,10 +77,10 @@ Required dashboard settings (also in `DEPLOY.md`):
 
 ## Health alerts (staging / production)
 
-GitHub `dc-deploy.yml` optionally pings `DC_PUBLIC_URL/api/health` after SSH deploy. For ongoing checks without GitHub:
+For ongoing checks:
 
 - Cloudflare **Health Checks** (paid on some plans) or an external cron hitting `/api/health` every 5 minutes.
-- On failure: page operator via your existing channel (email, Slack, etc.); keep `DC_HEALTH_WEBHOOK_URL` in GitHub only if you wire a notify step.
+- On failure: page operator via your existing channel (email, Slack, webhook, etc.).
 
 ## Incident cues
 
