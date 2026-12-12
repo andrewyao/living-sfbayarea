@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { SourceRecord } from '../../../shared/model.ts';
-import { cityId } from '../../../shared/city.ts';
+import { cityId, type City, CITY } from '../../../shared/city.ts';
 import type { Adapter } from './adapter.ts';
 import type { Rule } from '../intel/engine.ts';
 
@@ -56,6 +56,28 @@ export function loadRegistry(): SourceRecord[] {
     for (const r of mine) seen.add(r.id);
   }
   return out;
+}
+
+/** Strings the data sources panel draws for one record (investigation footnotes excluded). */
+export function sourcePanelLines(r: SourceRecord): string[] {
+  return [
+    r.name, r.provider, r.category, r.class, r.status,
+    r.coverage, r.updateFrequency, r.observedLatency, r.rateLimit,
+    r.auth, r.pricing, r.license, r.limitations, r.activation,
+  ].filter((x): x is string => typeof x === 'string' && x.length > 0);
+}
+
+/** Registry rows offered in the data sources panel; Boston-only engine entries drop out elsewhere. */
+export function sourcesForPanel(records: SourceRecord[], c: City = CITY): SourceRecord[] {
+  const omit = new Set(c.text?.omitSources ?? []);
+  if (c.id === 'boston') return records.filter((r) => !omit.has(r.id));
+  return records.filter((r) => {
+    if (omit.has(r.id)) return false;
+    if (typeof r.coverage === 'string' && r.coverage.includes('Greater Boston')) return false;
+    const head = [r.name, r.coverage, r.provider].filter(Boolean).join('\0');
+    if (/Boston|Logan/i.test(head)) return false;
+    return true;
+  });
 }
 
 /** What the city notices across its sources: cities/<id>/rules.ts exporting RULES. A city without the file notices nothing yet. */

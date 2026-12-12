@@ -57,7 +57,6 @@ Custom domain: Fly **Certificates**, then update `PUBLIC_URL`.
 | Workflow | Trigger | Without secrets |
 |---|---|---|
 | [`deploy.yml`](../../.github/workflows/deploy.yml) | `check` succeeded on `main` | Skips if `FLY_API_TOKEN` unset |
-| [`dc-deploy.yml`](../../.github/workflows/dc-deploy.yml) | Legacy VPS SSH | Skips if SSH secrets unset |
 
 `deploy.yml` runs `flyctl deploy --remote-only` (deploy strategy **`rolling`** in `fly.toml`).
 

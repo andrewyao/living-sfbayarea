@@ -4,7 +4,7 @@ DC plug-in for the Living Boston engine: baked tiles, adapters, and registry rec
 
 ## Status
 
-**PR1 scaffold only.** No baked tiles, no live adapters yet. Parallel streams own bake steps, landmark builders, feeds, and deploy after this contract merges.
+Living DC's city plug-in: baked tile pack, DC adapters and registry records. See DATA_SOURCES.md for what runs.
 
 ## Run locally
 
@@ -21,9 +21,7 @@ Without downloaded tiles the scene shows the engine empty state; the server must
 CITY=dc npm run bake
 ```
 
-`bake.sh` runs numbered steps under `bake/steps/` (one owner per file). Stubs exit until stream (a), (b), or (c) implements them.
-
-## Contract (frozen after PR1)
+`bake.sh` runs numbered steps under `bake/steps/` (one owner per file).
 
 - Neutral landmark meshes: `bake/SCHEMA.md`, `bake/common/landmark_types.py`
 - Manifest: `bake/landmarks.json`
