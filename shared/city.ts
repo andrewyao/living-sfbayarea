@@ -112,6 +112,8 @@ export interface City {
     groups?: Record<string, string>;
     /** layer ids this city does not offer */
     omitLayers?: string[];
+    /** registry source ids omitted from the data sources panel for this city */
+    omitSources?: string[];
     /** a short note after a layer name, by layer id */
     layerNotes?: Record<string, string>;
     /** first sentence of the welcome card, ending with a space; the Tap/Click sentence stays after it */
@@ -253,6 +255,7 @@ export function check(c: any, id: string): City {
   words(c.text?.groups, 'text.groups');
   words(c.text?.layerNotes, 'text.layerNotes');
   if (c.text?.omitLayers !== undefined && (!Array.isArray(c.text.omitLayers) || c.text.omitLayers.some((x: unknown) => typeof x !== 'string' || !/^[a-z0-9-]+$/.test(x)))) bad('"text.omitLayers" is a list of layer ids');
+  if (c.text?.omitSources !== undefined && (!Array.isArray(c.text.omitSources) || c.text.omitSources.some((x: unknown) => typeof x !== 'string' || !/^[a-z0-9-]+$/.test(x)))) bad('"text.omitSources" is a list of registry source ids');
   if (c.noHistory !== undefined && (!Array.isArray(c.noHistory) || c.noHistory.some((x: unknown) => typeof x !== 'string' || !x))) bad('"noHistory" is a list of source id strings');
   if (c.look !== undefined) {
     const L = c.look, hex = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);

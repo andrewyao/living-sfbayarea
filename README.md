@@ -1,5 +1,9 @@
 # Living DC
 
+**Live at [https://living-dc.fly.dev](https://living-dc.fly.dev)**
+
+Not affiliated with or endorsed by WMATA or the District of Columbia. Not for navigation.
+
 **A miniature of Washington, DC that runs on the real city's data.** Built on [Living Boston](https://github.com/RealMithrandir/living-boston) by Philip Anderson. Part of [Living World](https://world.pja.fyi).
 
 By [Ankit Badatala](https://github.com/asbadatala). This repository tracks the DC port; the upstream engine is merged from [RealMithrandir/living-boston](https://github.com/RealMithrandir/living-boston) via an `upstream` remote.
@@ -8,7 +12,7 @@ https://github.com/user-attachments/assets/df351490-0fdf-45ce-907e-e9026027ff2f
 
 *The in-app tour at 1.4x: the White House, Washington Monument, Jefferson Memorial and Pentagon, a real plane landing at Reagan National, a Metro train over the Potomac, the boats at the Wharf, a summer sunset and the turn to winter. Every vehicle in it is live data.*
 
-**Status:** running locally on a baked tile pack (OpenStreetMap, Overture, DC 3D buildings and USGS LiDAR) with live aircraft, boats, Metrorail, buses, bikeshare, traffic and weather. Not yet deployed to a server.
+**Status:** running locally on a baked tile pack (OpenStreetMap, Overture, DC 3D buildings and USGS LiDAR) with live aircraft, boats, Metrorail, buses, bikeshare, traffic and weather. Live at https://living-dc.fly.dev
 
 ## Run it
 

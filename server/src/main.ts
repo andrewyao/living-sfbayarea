@@ -11,7 +11,7 @@ import { startWatchdog } from './core/watchdog.ts';
 import { Streams } from './core/stream.ts';
 import { Db } from './core/db.ts';
 import { loadEnv } from './core/env.ts';
-import { cityHelper, loadAdapters, loadRegistry, loadRules, ROOT, tilesCity, tilesDir } from './core/load.ts';
+import { cityHelper, loadAdapters, loadRegistry, loadRules, ROOT, sourcesForPanel, tilesCity, tilesDir } from './core/load.ts';
 import type { AdapterContext } from './core/adapter.ts';
 import { CITY, historyExcluded } from '../../shared/city.ts';
 import { Runner, startupSchedule } from './core/runtime.ts';
@@ -146,7 +146,7 @@ async function api(req: IncomingMessage, res: ServerResponse, u: URL) {
     case '/api/sources': {
       return body(res, await cachedBody('sources', 10000, () => {
         const past = new Map((db?.health() ?? []).map((h) => [h.id, h]));
-        return gz(JSON.stringify(registry.map((r) => { const h = store.health.get(r.id), p = past.get(r.id); return { ...r, health: h ?? null, lastSuccess: h?.lastSuccess ?? p?.last_success ?? null, reliability: p && p.ok + p.fail ? p.ok / (p.ok + p.fail) : null }; })));
+        return gz(JSON.stringify(sourcesForPanel(registry).map((r) => { const h = store.health.get(r.id), p = past.get(r.id); return { ...r, health: h ?? null, lastSuccess: h?.lastSuccess ?? p?.last_success ?? null, reliability: p && p.ok + p.fail ? p.ok / (p.ok + p.fail) : null }; })));
       }), 'public, max-age=10');
     }
     case '/api/near': {
