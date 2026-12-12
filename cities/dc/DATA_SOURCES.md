@@ -1,6 +1,6 @@
 # Data sources (Living DC)
 
-Every source that feeds the DC map, as of Dec 10, 2026. Related sources from the same provider share a row (TomTom flow and incidents; HERE flow and incidents; the three keyed air monitors). Sources fall into two kinds:
+Every source that feeds the DC map, as of Dec 12, 2026. Related sources from the same provider share a row (TomTom flow and incidents; HERE flow and incidents; the three keyed air monitors). Sources fall into two kinds:
 
 - **Baked:** downloaded once by the bake (`cities/dc/bake.sh`) and frozen into the published tile pack. These make the city itself: ground, buildings, trees, water, transit lines.
 - **Live:** polled by the server while it runs and drawn over the city: planes, boats, buses, weather, traffic, events and so on.
@@ -26,13 +26,13 @@ For keys, see [.env.example](../../.env.example). For licence wording, see [DATA
 
 | | Count |
 |---|---|
-| Baked sources | 13 |
-| Live sources DC loads | 84 (83 with code, plus 1 stub that stays off) |
-| …on with no key | 65 (Metrorail and Metrobus run with no key but need `WMATA_API_KEY` for data, which is set on this Mac) |
-| …waiting for a key | 17 (with `CONGRESS_API_KEY` for the Hill hearings) |
+| **63 sources configured** | Key-free live adapters on the production server ([`living-dc.fly.dev`](https://living-dc.fly.dev)), counted with `CITY=dc` and `DISABLE_ADAPTERS=^odin-power-outages$,^phenocam$`. Metrorail and Metrobus are in the 63 but need `WMATA_API_KEY` for data. Not every configured source is visible on the map at once; some layers stay off or wait on a key. |
+| Baked into the tile pack | 13 |
+| …waiting for a key | 17 |
 | …waiting for permission | 1 (Amtrak) |
+| …off on production | 2 (ODIN county outages, PhenoCam) |
 | …off by design | 1 (the WMATA bus GTFS-realtime stub) |
-| Keys set in this Mac's `.env` | `TOMTOM_API_KEY`, `NPS_API_KEY`, `WMATA_API_KEY` |
+| Keys on production | `WMATA_API_KEY`, `TOMTOM_API_KEY`, `NPS_API_KEY`, `CONGRESS_API_KEY` (any api.data.gov key). `TICKETMASTER_API_KEY` dormant. |
 
 ---
 
@@ -85,8 +85,8 @@ The search entry for **Washington Dulles (IAD)** comes from [OurAirports](https:
 
 | Source | Provider | What it provides | Status | Shown in DC | Scope | Notes |
 |---|---|---|---|---|---|---|
-| Metrorail trains | WMATA | Live train positions on the Metrorail lines | ✅ code on; 🔑 `WMATA_API_KEY` for data **(set on this Mac)** | Layer: Metrorail and the DC Streetcar | DC | Free WMATA developer key. Skipped with no request while the key is unset. 71 trains on all six lines on Dec 9. Positions not stored |
-| Metrobus | WMATA | Live Metrobus positions | ✅ code on; 🔑 `WMATA_API_KEY` for data **(set on this Mac)** | Layer: ART, Fairfax Connector and Metrobus | DC | Same key. 677 buses on Dec 9. Both WMATA feeds share one call budget; at start-up they can trip WMATA's per-second limit once (HTTP 429) and recover on the next poll |
+| Metrorail trains | WMATA | Live train positions on the Metrorail lines | ✅ code on; 🔑 `WMATA_API_KEY` for data **(set on production)** | Layer: Metrorail and the DC Streetcar | DC | Free WMATA developer key. Skipped with no request while the key is unset. 71 trains on all six lines on Dec 9. Positions not stored |
+| Metrobus | WMATA | Live Metrobus positions | ✅ code on; 🔑 `WMATA_API_KEY` for data **(set on production)** | Layer: ART, Fairfax Connector and Metrobus | DC | Same key. 677 buses on Dec 9. Both WMATA feeds share one call budget; at start-up they can trip WMATA's per-second limit once (HTTP 429) and recover on the next poll |
 | WMATA bus GTFS-realtime | WMATA | Metrobus by another route | ⛔ | | DC | A stub, replaced by Metrobus above |
 | Arlington Transit (ART) | Arlington County | Live ART buses | ✅ | Layer: ART, Fairfax Connector and Metrobus | DC | 44 buses on Dec 9 |
 | Fairfax Connector | Fairfax County | Live Connector buses | ✅ | Layer: ART, Fairfax Connector and Metrobus | DC | Only the part inside the map |
@@ -98,8 +98,8 @@ The search entry for **Washington Dulles (IAD)** comes from [OurAirports](https:
 
 | Source | Provider | What it provides | Status | Shown in DC | Scope | Notes |
 |---|---|---|---|---|---|---|
-| TomTom traffic flow | TomTom | Live speed on every main road | 🔑 `TOMTOM_API_KEY` **(set on this Mac)** | Layer: Observed road speeds (glowing ribbons) | Shared | Free tier: about 20 tiles every 6 minutes. 900 road segments on Dec 9 |
-| TomTom incidents | TomTom | Road closures, jams, crashes, work zones | 🔑 `TOMTOM_API_KEY` **(set)** | **No:** DC hides "Closures & incidents" | Shared | 124 incidents on Dec 9. One `omitLayers` change would show them |
+| TomTom traffic flow | TomTom | Live speed on every main road | 🔑 `TOMTOM_API_KEY` **(set on production)** | Layer: Observed road speeds (glowing ribbons) | Shared | Free tier: about 20 tiles every 6 minutes. 900 road segments on Dec 9 |
+| TomTom incidents | TomTom | Road closures, jams, crashes, work zones | 🔑 `TOMTOM_API_KEY` **(set on production)** | **No:** DC hides "Closures & incidents" | Shared | 124 incidents on Dec 9. One `omitLayers` change would show them |
 | HERE traffic flow / incidents | HERE | The same as TomTom, from another provider | 🔑 `HERE_API_KEY` | | Shared | Stands down when TomTom is set. Not needed |
 | DOE EV charging | U.S. DOE AFDC | Fast chargers and larger Level 2 sites | ✅ | **No:** DC hides "EV charging" | Shared | 214 sites. Optional `NREL_API_KEY` (falls back to `DEMO_KEY`) |
 | Open Charge Map | Open Charge Map | A second EV charger source | 🔑 `OPENCHARGEMAP_API_KEY` | **No** | Shared | |
@@ -147,14 +147,14 @@ The search entry for **Washington Dulles (IAD)** comes from [OurAirports](https:
 | Earthquakes | USGS | Within 400 km, and large ones anywhere | ✅ | Layer: Weather & environment sensors | Shared | |
 | Tsunami bulletins | NOAA NTWC | Atlantic tsunami warnings | ✅ | Layer: Weather alerts (only when active) | Shared | |
 | Seismographs | EarthScope / IRIS | Seismic stations in the bounds | ✅ | Layer: Weather & environment sensors | Shared | A station list, not live data |
-| Power outages | ORNL ODIN | Customers without power by county | ✅ | **No:** DC hides "Outages" | Shared | On Dec 9, ODIN's own data had not refreshed for over a day |
+| Power outages | ORNL ODIN | Customers without power by county | ⛔ | **No:** off on production (`DISABLE_ADAPTERS`) | Shared | ODIN's feed had not refreshed for over a day when last checked |
 
 ### City services
 
 | Source | Provider | What it provides | Status | Shown in DC | Scope | Notes |
 |---|---|---|---|---|---|---|
 | 311 requests | DC OCTO | Service request counts by ward, yesterday | ✅ | Layer: 311 requests | DC | Counts only: no citizen free text |
-| Congressional hearings | Library of Congress (Congress.gov API) | House and Senate committee hearings, markups and meetings for the next 7 days, pinned to the Capitol and the Hill office buildings | 🔑 `CONGRESS_API_KEY` | Layer: Hearings & public meetings (off by default) | DC | 29 on the map on Dec 10. Free api.data.gov key: the `NPS_API_KEY` value works. Title, committee, type and room only. No witness lists |
+| Congressional hearings | Library of Congress (Congress.gov API) | House and Senate committee hearings, markups and meetings for the next 7 days, pinned to the Capitol and the Hill office buildings | 🔑 `CONGRESS_API_KEY` **(set on production)** | Layer: Hearings & public meetings (off by default) | DC | 29 on the map on Dec 10. Free api.data.gov key (same api.data.gov credential as NPS). Title, committee, type and room only. No witness lists |
 | Court rulings | Free Law Project (CourtListener) | New opinions from the Supreme Court, the D.C. Circuit and the U.S. District Court for D.C., last 7 days, pinned to the Supreme Court and the Prettyman courthouse | ✅ | Layer: Court rulings (off by default) | DC | 26 on Dec 10 before the cap of 8 per court. Case name, date and link only |
 | Building permits | DC Department of Buildings (DC GIS) | Large building permits issued in the last 30 days: new buildings, demolitions, and work with fees of $5,000 or more | ✅ | Layer: Development & permits (off by default) | DC | 80 on Dec 10. No applicant or owner names are requested; houses are left out |
 
@@ -163,8 +163,8 @@ The search entry for **Washington Dulles (IAD)** comes from [OurAirports](https:
 | Source | Provider | What it provides | Status | Shown in DC | Scope | Notes |
 |---|---|---|---|---|---|---|
 | Venues | Our list (`venues.json`) | 64 DC venues as points (11 of them the Capitol, the Hill office buildings and two courthouses), with light beams when something is on | ✅ | Layer: Venues | Shared code, DC data | |
-| National Park Service events | NPS | Ranger tours and talks on the Mall and at 15 NPS sites | 🔑 `NPS_API_KEY` **(set on this Mac)** | Layer: Museums, talks & campus | Shared | 34 events on Dec 9. Free key |
-| Ticketmaster | Ticketmaster | Concerts, games and shows within 12 miles | 🔑 `TICKETMASTER_API_KEY` | Layers: Games & matches, Concerts & shows | Shared | Free, 5,000 calls a day. **Not set yet**; the field mapping has never run with a real key |
+| National Park Service events | NPS | Ranger tours and talks on the Mall and at 15 NPS sites | 🔑 `NPS_API_KEY` **(set on production)** | Layer: Museums, talks & campus | Shared | 34 events on Dec 9. Free key |
+| Ticketmaster | Ticketmaster | Concerts, games and shows within 12 miles | 🔑 `TICKETMASTER_API_KEY` | Layers: Games & matches, Concerts & shows | Shared | Free, 5,000 calls a day. **Dormant on production**; the field mapping has never run with a real key |
 | SeatGeek | SeatGeek | The same, a second provider | 🔑 `SEATGEEK_CLIENT_ID` | | Shared | Optional |
 | PredictHQ | PredictHQ | Events with expected attendance | 🔑 `PREDICTHQ_TOKEN` | | Shared | **Paid** (trial only). Breaks the free-data rule |
 | Local news headlines | WTOP, WAMU, Washington City Paper, Washingtonian, The 51st, The DC Line, PoPville | Headlines and links from their RSS feeds, last 2 days | ✅ | City activity feed, when the layer Local news & neighborhood is on (off by default) | DC | 51 headlines on Dec 10. Crime, tragedy, sponsored and betting items filtered out. No pins. Axios DC and Greater Greater Washington refuse automated readers and are left out |
@@ -176,7 +176,7 @@ The search entry for **Washington Dulles (IAD)** comes from [OurAirports](https:
 | iNaturalist | iNaturalist | Wildlife seen in the last 48 hours | ✅ | Layer: Wildlife sightings | Shared | Positions rounded to 100 m, people excluded, observer names dropped |
 | eBird | Cornell Lab | Recent birds at public hotspots | 🔑 `EBIRD_API_KEY` | (Wildlife sightings) | Shared | Free key |
 | Plant phenology | USA National Phenology Network | Leaf-out, bloom and leaf drop at volunteer sites | ✅ | Layer: Wildlife sightings | Shared | |
-| PhenoCam | PhenoCam Network | Canopy cameras | ✅ | No | Shared | No active camera inside DC's bounds, so it reports nothing |
+| PhenoCam | PhenoCam Network | Canopy cameras | ⛔ | No: off on production (`DISABLE_ADAPTERS`) | Shared | No active camera inside DC's bounds |
 
 ### Internet and web
 
@@ -198,15 +198,15 @@ All of these run, but DC hides the "Internet & radio" layer, so none are drawn.
 
 These change what DC looks like. Every other key is optional.
 
-| Key | Turns on | Where | Cost | On this Mac |
+| Key | Turns on | Where | Cost | On production |
 |---|---|---|---|---|
 | `TOMTOM_API_KEY` | Live traffic ribbons | developer.tomtom.com | Free tier | ✅ Set |
 | `NPS_API_KEY` | Park events on the Mall | nps.gov developer signup | Free | ✅ Set |
 | `WMATA_API_KEY` | Live Metrorail trains and Metrobus | developer.wmata.com | Free | ✅ Set |
-| `TICKETMASTER_API_KEY` | Concerts and games at DC venues, with light beams | developer.ticketmaster.com | Free | ❌ **Still to get** |
-| `CONGRESS_API_KEY` | Congressional hearings on the Hill | [api.data.gov/signup](https://api.data.gov/signup/), or reuse the `NPS_API_KEY` value (both are api.data.gov keys) | Free | ❌ Not set yet: copy the NPS value |
+| `CONGRESS_API_KEY` | Congressional hearings on the Hill | [api.data.gov/signup](https://api.data.gov/signup/) | Free | ✅ Set (api.data.gov; may match the NPS credential) |
+| `TICKETMASTER_API_KEY` | Concerts and games at DC venues, with light beams | developer.ticketmaster.com | Free | ❌ Dormant |
 
-The server will need its own `.env` with the same keys: the deploy does not copy `.env`. On Fly: `fly secrets set NAME=value`.
+Production runs on Fly with secrets (`fly secrets set NAME=value`). Local dev uses the same names in `.env` (never commit values).
 
 ## Feeds added on Dec 10
 

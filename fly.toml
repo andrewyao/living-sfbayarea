@@ -9,6 +9,7 @@ primary_region = 'iad'
 
 [env]
   CITY = 'dc'
+  DISABLE_ADAPTERS = '^odin-power-outages$,^phenocam$'
   NODE_ENV = 'production'
   PORT = '8787'
   HOST = '0.0.0.0'

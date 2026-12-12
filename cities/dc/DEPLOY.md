@@ -65,7 +65,7 @@ Fly cannot use **bluegreen** with a volume attached to a single Machine: a secon
 
 ## Fly secrets (names only)
 
-**Set in `fly.toml` (not secrets):** `CITY=dc`, `DATA_DIR=/data`, `TILES_DIR=/data/public`, `TRUST_PROXY=proxy`, `PORT`, `HOST`.
+**Set in `fly.toml` (not secrets):** `CITY=dc`, `DISABLE_ADAPTERS=^odin-power-outages$,^phenocam$`, `DATA_DIR=/data`, `TILES_DIR=/data/public`, `TRUST_PROXY=proxy`, `PORT`, `HOST`.
 
 **Owner should set (secrets):**
 
