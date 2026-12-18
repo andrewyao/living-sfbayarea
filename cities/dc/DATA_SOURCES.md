@@ -26,7 +26,7 @@ For keys, see [.env.example](../../.env.example). For licence wording, see [DATA
 
 | | Count |
 |---|---|
-| **63 sources configured** | Key-free live adapters on the production server ([`living-dc.fly.dev`](https://living-dc.fly.dev)), counted with `CITY=dc` and `DISABLE_ADAPTERS=^odin-power-outages$,^phenocam$`. Metrorail and Metrobus are in the 63 but need `WMATA_API_KEY` for data. Not every configured source is visible on the map at once; some layers stay off or wait on a key. |
+| **63 sources configured** | Key-free live adapters on the production server ([`dc.badatala.com`](https://dc.badatala.com)), counted with `CITY=dc` and `DISABLE_ADAPTERS=^odin-power-outages$,^phenocam$`. Metrorail and Metrobus are in the 63 but need `WMATA_API_KEY` for data. Not every configured source is visible on the map at once; some layers stay off or wait on a key. |
 | Baked into the tile pack | 13 |
 | …waiting for a key | 17 |
 | …waiting for permission | 1 (Amtrak) |
