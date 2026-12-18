@@ -32,7 +32,7 @@ fly apps create living-dc
 fly volumes create living_dc_data --region iad --size 2
 
 fly secrets set \
-  PUBLIC_URL=https://living-dc.fly.dev \
+  PUBLIC_URL=https://dc.badatala.com \
   WMATA_API_KEY=your_wmata_key_here
 
 fly tokens create deploy -x 876000h
@@ -46,8 +46,8 @@ Add optional feed keys the same way (`fly secrets set NAME=value`). Names and co
 Verify:
 
 ```sh
-curl -fsS https://living-dc.fly.dev/healthz
-curl -fsS https://living-dc.fly.dev/ | grep -q '<title>Living DC</title>'
+curl -fsS https://dc.badatala.com/healthz
+curl -fsS https://dc.badatala.com/ | grep -q '<title>Living DC</title>'
 ```
 
 Custom domain: Fly **Certificates**, then update `PUBLIC_URL`.
