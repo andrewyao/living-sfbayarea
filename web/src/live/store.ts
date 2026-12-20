@@ -1,3 +1,4 @@
+import { LIVE, rooted } from '../site.ts';
 import type { CityEvent, Delta, Entity, EnvReading, Observation, SourceHealth } from '../../../shared/model.ts';
 
 type Fn = () => void;
@@ -19,8 +20,9 @@ export class Live {
     });
   }
   start() {
+    if (!LIVE) return;
     this.watchVisibility(); if (this.hidden()) { this.es?.close(); this.es = null; return; }
-    this.es?.close(); const es = (this.es = new EventSource('/api/stream')); this.lastMsg = Date.now();
+    this.es?.close(); const es = (this.es = new EventSource(rooted('/api/stream'))); this.lastMsg = Date.now();
     es.addEventListener('s', (m) => { this.wait = 1000; this.snapshot(JSON.parse((m as MessageEvent).data)); this.state(true); });
     es.addEventListener('d', (m) => { this.lastMsg = Date.now(); this.delta(JSON.parse((m as MessageEvent).data), false); });
     es.addEventListener('t', (m) => { this.lastMsg = Date.now(); this.clock(+(m as MessageEvent).data); });

@@ -1,3 +1,4 @@
+import { rooted } from '../site.ts';
 import * as THREE from 'three';
 import { hasProduct } from '../../../shared/city.ts';
 
@@ -14,9 +15,9 @@ export class Tours {
   tours: Tour[] = []; current: Tour | null = null; at = 0; private line: THREE.Object3D | null = null;
   constructor(private scene: THREE.Scene, private height: (x: number, z: number) => number) {}
 
-  async load() { if (!hasProduct('tours')) return false; try { const r = await fetch('/city/tours/tours.json', { priority: 'low' }); if (r.ok) this.tours = ((await r.json()) as { tours: Tour[] }).tours; } catch { /* a city without them */ } return this.tours.length > 0; }
-  audio(t: Tour, i: number) { return t.stops[i]?.a ? `/city/tours/audio/${t.id}/${i}.mp3` : null; }
-  image(t: Tour, i: number) { return t.stops[i]?.i ? `/city/tours/img/${t.id}/${i}.jpg` : null; }
+  async load() { if (!hasProduct('tours')) return false; try { const r = await fetch(rooted('/city/tours/tours.json'), { priority: 'low' }); if (r.ok) this.tours = ((await r.json()) as { tours: Tour[] }).tours; } catch { /* a city without them */ } return this.tours.length > 0; }
+  audio(t: Tour, i: number) { return t.stops[i]?.a ? rooted(`/city/tours/audio/${t.id}/${i}.mp3`) : null; }
+  image(t: Tour, i: number) { return t.stops[i]?.i ? rooted(`/city/tours/img/${t.id}/${i}.jpg`) : null; }
 
   /** Begin a tour, or end the one running with null. */
   start(id: string | null) {

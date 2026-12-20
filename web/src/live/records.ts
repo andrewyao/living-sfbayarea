@@ -1,3 +1,4 @@
+import { rooted } from '../site.ts';
 /**
  * What the public record says about a building. A city may bake these beside its tiles: /city/r/meta.json, and one
  * /city/r/<tx>_<ty>.json for each building tile, holding the records ("p") and, for each building in the tile's own
@@ -21,7 +22,7 @@ interface TileRecords { p: BuildingRecord[]; b: number[] }
 
 let meta: Promise<RecordsMeta | null> | undefined;
 const tiles = new Map<string, Promise<TileRecords | null>>();
-const json = async <T>(url: string): Promise<T | null> => { try { const r = await fetch(url); return r.ok ? ((await r.json()) as T) : null; } catch { return null; } };
+const json = async <T>(url: string): Promise<T | null> => { try { const r = await fetch(rooted(url)); return r.ok ? ((await r.json()) as T) : null; } catch { return null; } };
 
 /** The record of a picked building (its id is "<tile key>:<index>"), or null when there is none. */
 export async function recordOf(id: string): Promise<{ rec: BuildingRecord; meta: RecordsMeta } | null> {

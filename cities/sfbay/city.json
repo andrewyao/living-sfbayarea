@@ -1,0 +1,230 @@
+{
+  "v": 1,
+  "id": "sfbay",
+  "name": "SF Bay Area",
+  "title": "Living SF Bay",
+  "region": "San Francisco Bay Area",
+  "description": "San Francisco, Oakland, Silicon Valley and the bay between them in miniature, running on live public data.",
+  "tz": "America/Los_Angeles",
+  "center": { "lat": 37.79, "lon": -122.35 },
+  "bounds": { "south": 37.2, "west": -122.6001, "north": 37.9878, "east": -121.75 },
+  "air": { "lat": 37.7, "lon": -122.3, "nm": 40 },
+  "airport": {
+    "icao": "KSFO",
+    "iata": "SFO",
+    "name": "San Francisco International",
+    "lat": 37.6198,
+    "lon": -122.3748,
+    "groundM": 4,
+    "geoidM": -32.6,
+    "runways": [
+      ["10L", 37.628742, -122.39341, "28R", 37.613538, -122.35716],
+      ["10R", 37.626298, -122.393124, "28L", 37.61172, -122.358367],
+      ["1L", 37.607898, -122.38295, "19R", 37.626476, -122.37063],
+      ["1R", 37.606333, -122.381061, "19L", 37.627346, -122.367124]
+    ]
+  },
+  "view": {
+    "open": { "x": -4184, "z": -388, "dist": 5200, "az": 235, "tilt": 28 },
+    "openPhone": { "x": -4184, "z": -388, "dist": 6800, "az": 235, "tilt": 30 }
+  },
+  "places": [
+    [
+      "Downtown San Francisco",
+      { "x": -4316, "z": -277, "dist": 3200, "az": 235, "tilt": 30 }
+    ],
+    [
+      "Golden Gate Bridge",
+      { "x": -11301, "z": -3319, "dist": 3800, "az": 150, "tilt": 24 }
+    ],
+    [
+      "Alcatraz",
+      { "x": -6430, "z": -4073, "dist": 1800, "az": 200, "tilt": 28 }
+    ],
+    [
+      "Fisherman's Wharf",
+      { "x": -5963, "z": -1998, "dist": 1800, "az": 180, "tilt": 32 }
+    ],
+    [
+      "Mission and Castro",
+      { "x": -6782, "z": 3219, "dist": 3000, "az": 30, "tilt": 36 }
+    ],
+    [
+      "Golden Gate Park",
+      { "x": -11997, "z": 2286, "dist": 4500, "az": 90, "tilt": 32 }
+    ],
+    [
+      "Oracle Park and Mission Bay",
+      { "x": -3435, "z": 1776, "dist": 2200, "az": 220, "tilt": 32 }
+    ],
+    [
+      "Bay Bridge",
+      { "x": -1321, "z": -1998, "dist": 6500, "az": 240, "tilt": 26 }
+    ],
+    [
+      "Downtown Oakland",
+      { "x": 6941, "z": -1598, "dist": 3000, "az": 20, "tilt": 32 }
+    ],
+    [
+      "Port of Oakland",
+      { "x": 3523, "z": -1110, "dist": 4500, "az": 60, "tilt": 32 }
+    ],
+    [
+      "UC Berkeley",
+      { "x": 8060, "z": -9090, "dist": 2600, "az": 60, "tilt": 32 }
+    ],
+    [
+      "SFO",
+      { "x": -2184, "z": 18891, "dist": 5000, "az": 30, "tilt": 34 }
+    ],
+    [
+      "Oakland Airport",
+      { "x": 11345, "z": 7758, "dist": 5000, "az": 30, "tilt": 34 }
+    ],
+    [
+      "Downtown San Jose",
+      { "x": 40518, "z": 50502, "dist": 3000, "az": 20, "tilt": 32 }
+    ],
+    [
+      "SJC",
+      { "x": 37083, "z": 47438, "dist": 4500, "az": 40, "tilt": 34 }
+    ],
+    [
+      "Stanford",
+      { "x": 15881, "z": 40235, "dist": 2600, "az": 200, "tilt": 32 }
+    ],
+    [
+      "Downtown Palo Alto",
+      { "x": 16648, "z": 38370, "dist": 2200, "az": 40, "tilt": 34 }
+    ],
+    [
+      "Googleplex and Shoreline",
+      { "x": 23421, "z": 40845, "dist": 3000, "az": 10, "tilt": 32 }
+    ],
+    [
+      "Apple Park",
+      { "x": 30036, "z": 50513, "dist": 2400, "az": 20, "tilt": 34 }
+    ],
+    [
+      "Levi's Stadium",
+      { "x": 33471, "z": 42954, "dist": 2000, "az": 20, "tilt": 32 }
+    ],
+    [
+      "Fremont",
+      { "x": 31833, "z": 26805, "dist": 5000, "az": 40, "tilt": 34 }
+    ],
+    [
+      "Whole city",
+      { "x": 15414, "z": 29500, "dist": 130000, "az": 0, "tilt": 50 }
+    ]
+  ],
+  "text": {
+    "picture": "San Francisco and the bay as a 3D miniature",
+    "about": "The San Francisco Bay Area in miniature, from Marin and Berkeley to San Jose. Aircraft and ships are drawn where they were last reported, and the sun and weather follow the real ones. Live transit is not connected yet; the BART lines are drawn from its published schedule.",
+    "welcome": "Planes and ships are live. ",
+    "searchHint": "Try \"Golden Gate Bridge\", \"Stanford\", \"SFO\" or \"San Jose\".",
+    "credits": [
+      "Map: © ",
+      ["OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"],
+      " (ODbL) and ",
+      ["Overture Maps Foundation", "https://overturemaps.org/"],
+      ". Neighborhoods: ",
+      ["DataSF", "https://data.sf.gov/"],
+      " and US Census Bureau. BART lines: ",
+      ["BART", "https://www.bart.gov/schedules/developers"],
+      ". Aircraft: ",
+      ["adsb.fi", "https://adsb.fi/"],
+      " (personal, non-commercial) with ",
+      ["adsb.lol", "https://adsb.lol/"],
+      " (ODbL) fallback. Ships: ",
+      ["Open Waters AIS", "https://openwaters.io/"],
+      ". Weather: ",
+      ["Open-Meteo", "https://open-meteo.com/"],
+      " (",
+      ["CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"],
+      ")."
+    ],
+    "standing": "An independent experiment. Not affiliated with or endorsed by any data provider. Not for navigation, safety or travel decisions."
+  },
+  "sea": [37.4, -122.75, 38.0, -121.95],
+  "airports": [
+    {
+      "icao": "KOAK",
+      "iata": "OAK",
+      "name": "Oakland San Francisco Bay Airport",
+      "lat": 37.7201,
+      "lon": -122.2212,
+      "aliases": ["Oakland Airport", "Oakland International"]
+    },
+    {
+      "icao": "KSJC",
+      "iata": "SJC",
+      "name": "San José Mineta International Airport",
+      "lat": 37.3626,
+      "lon": -121.929,
+      "aliases": ["San Jose Airport", "Mineta"]
+    }
+  ],
+  "areas": {
+    "states": ["CA"],
+    "counties": [
+      { "fips": "006075", "name": "San Francisco", "state": "California" },
+      { "fips": "006001", "name": "Alameda", "state": "California" },
+      { "fips": "006013", "name": "Contra Costa", "state": "California" },
+      { "fips": "006041", "name": "Marin", "state": "California" },
+      { "fips": "006081", "name": "San Mateo", "state": "California" },
+      { "fips": "006085", "name": "Santa Clara", "state": "California" }
+    ],
+    "coast": ["Northern California", "Central California"],
+    "climate": "SFOthr 9",
+    "airnow": ["San Francisco", "CA"]
+  },
+  "events": {
+    "radiusMi": 45,
+    "npsParks": ["goga", "safr", "alca", "prsf", "rori", "jomu"]
+  },
+  "products": { "future": false, "tours": false, "past": false, "overlays": false, "years": false },
+  "labels": {
+    "water": [
+      ["San Francisco Bay", 2202, 3885, 60],
+      ["Golden Gate", -12508, -2442, 30],
+      ["Pacific Ocean", -18497, 4440, 60],
+      ["Richardson Bay", -11275, -8879, 16],
+      ["Oakland Estuary", 7751, 555, 8],
+      ["Lake Merritt", 8060, -1498, 5],
+      ["South Bay", 20259, 32188, 40]
+    ]
+  },
+  "repo": "https://github.com/andrewyao/living-sfbayarea",
+  "mapOnly": {
+    "description": "San Francisco, Oakland, Silicon Valley and the bay between them as a 3D miniature you can fly around.",
+    "text": {
+      "about": "The San Francisco Bay Area in miniature, from Marin and Berkeley to San Jose. This is the map on its own: the sun follows the real one, but planes, ships and weather are not connected. The BART lines are drawn from its published schedule.",
+      "welcome": "The Bay Area in miniature, from Marin to San Jose. ",
+      "welcomeCoda": "{tap} a building or pick a place to start.",
+      "credits": [
+        "Map: © ",
+        [
+          "OpenStreetMap contributors",
+          "https://www.openstreetmap.org/copyright"
+        ],
+        " (ODbL) and ",
+        [
+          "Overture Maps Foundation",
+          "https://overturemaps.org/"
+        ],
+        ". Neighborhoods: ",
+        [
+          "DataSF",
+          "https://data.sf.gov/"
+        ],
+        " and US Census Bureau. BART lines: ",
+        [
+          "BART",
+          "https://www.bart.gov/schedules/developers"
+        ],
+        "."
+      ]
+    }
+  }
+}

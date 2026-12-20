@@ -1,0 +1,28 @@
+{
+  "osm": "https://download.geofabrik.de/north-america/us/california/norcal-latest.osm.pbf",
+  "gtfs": ["https://www.bart.gov/dev/schedules/google_transit.zip"],
+  "dense": [
+    "Bayview Hunters Point", "Bernal Heights", "Castro/Upper Market", "Chinatown", "Excelsior", "Financial District/South Beach",
+    "Glen Park", "Haight Ashbury", "Hayes Valley", "Inner Richmond", "Inner Sunset", "Japantown", "Lone Mountain/USF", "Marina",
+    "Mission", "Mission Bay", "Nob Hill", "Noe Valley", "North Beach", "Oceanview/Merced/Ingleside", "Outer Mission",
+    "Outer Richmond", "Pacific Heights", "Portola", "Potrero Hill", "Presidio Heights", "Russian Hill", "South of Market",
+    "Sunset/Parkside", "Tenderloin", "Twin Peaks", "Visitacion Valley", "West of Twin Peaks", "Western Addition",
+    "Oakland", "Berkeley", "Emeryville", "Alameda", "San Jose"
+  ],
+  "style": {
+    "townLow": [["wood", 8], ["stone", 2], ["brick", 1]],
+    "townMid": [["wood", 4], ["concrete", 3], ["modern", 2], ["brick", 2]],
+    "townBig": [["concrete", 5], ["industrial", 3], ["modern", 2]],
+    "tall": [["modern", 4], ["glass", 4], ["concrete", 3], ["stone", 1]],
+    "house": [["wood", 9], ["stone", 1]],
+    "big": [["industrial", 5], ["concrete", 4], ["modern", 1]]
+  },
+  "landmarks": [
+    ["^Transamerica Pyramid", "concrete", 0],
+    ["^Salesforce Tower", "glass", 0],
+    ["^Ferry Building", "stone", 0],
+    ["^San Francisco City Hall", "stone", 0],
+    ["^Sather Tower|^Campanile", "stone", 0],
+    ["^Coit Tower", "concrete", 0]
+  ]
+}
