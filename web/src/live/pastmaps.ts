@@ -1,3 +1,4 @@
+import { rooted } from '../site.ts';
 import * as THREE from 'three';
 import { hasProduct } from '../../../shared/city.ts';
 import { toLat, toLon, toX, toZ } from '../../../shared/geo.ts';
@@ -16,7 +17,7 @@ export class PastMaps {
   private bitmaps = typeof createImageBitmap === 'function' ? new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'flipY' }) : null; private loader = new THREE.TextureLoader();
   constructor(scene: THREE.Scene, private height: (x: number, z: number) => number, private view: () => { x: number; z: number; mpp: number }) { this.group.renderOrder = 1; scene.add(this.group); }
 
-  async load() { if (!hasProduct('past')) return false; try { const r = await fetch('/city/past/maps.json', { priority: 'low' }); if (r.ok) this.maps = ((await r.json()) as { maps: PastMap[] }).maps; } catch { /* a city without them */ } return this.maps.length > 0; }
+  async load() { if (!hasProduct('past')) return false; try { const r = await fetch(rooted('/city/past/maps.json'), { priority: 'low' }); if (r.ok) this.maps = ((await r.json()) as { maps: PastMap[] }).maps; } catch { /* a city without them */ } return this.maps.length > 0; }
   /** The maps that cover a place, oldest first. */
   at(x: number, z: number) { const lon = toLon(x), lat = toLat(z); return this.maps.filter((m) => lon >= m.b[0] && lon <= m.b[2] && lat >= m.b[1] && lat <= m.b[3]); }
   show(id: string | null) { this.current = this.maps.find((m) => m.id === id) ?? null; this.update(); }
@@ -29,7 +30,7 @@ export class PastMaps {
     const lon = toLon(x), lat = toLat(z);
     for (const m of this.at(x, z).filter((q) => q.year <= year).reverse().slice(0, 6)) {
       const zz = Math.min(m.z[1], Math.max(m.z[0], 16)), n = 2 ** zz, k = `${m.id}/${zz}/${Math.floor(((lon + 180) / 360) * n)}/${Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * n)}`;
-      let c = this.sheets.get(k); if (!c) this.sheets.set(k, (c = fetch(`/city/past/${k}.${m.photo ? 'jpg' : 'png'}`).then((r) => r.ok, () => false)));
+      let c = this.sheets.get(k); if (!c) this.sheets.set(k, (c = fetch(rooted(`/city/past/${k}.${m.photo ? 'jpg' : 'png'}`)).then((r) => r.ok, () => false)));
       if (await c) return m;
     }
     return null;
@@ -64,7 +65,7 @@ export class PastMaps {
     // drawn just over the ground and under everything standing on it
     const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 }), mesh = new THREE.Mesh(g, mat); mesh.renderOrder = 1; mesh.frustumCulled = false;
     this.tiles.set(key, mesh); this.group.add(mesh);
-    const url = `/city/past/${key}.${this.current?.photo ? 'jpg' : 'png'}`, use = (t: THREE.Texture) => { if (this.tiles.get(key) !== mesh) { t.dispose(); (t.image as ImageBitmap)?.close?.(); return; } t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; mat.map = t; mat.opacity = 0.95; mat.needsUpdate = true; }, none = () => { /* no tile here: the ground shows through */ };
+    const url = rooted(`/city/past/${key}.${this.current?.photo ? 'jpg' : 'png'}`), use = (t: THREE.Texture) => { if (this.tiles.get(key) !== mesh) { t.dispose(); (t.image as ImageBitmap)?.close?.(); return; } t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; mat.map = t; mat.opacity = 0.95; mat.needsUpdate = true; }, none = () => { /* no tile here: the ground shows through */ };
     if (this.bitmaps) this.bitmaps.load(url, (bmp) => { const t = new THREE.Texture(bmp as unknown as HTMLImageElement); t.flipY = false; use(t); }, undefined, none); else this.loader.load(url, use, undefined, none);
   }
 }

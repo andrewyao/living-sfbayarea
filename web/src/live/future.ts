@@ -1,3 +1,4 @@
+import { fetchBin, rooted } from '../site.ts';
 import * as THREE from 'three';
 import { COMMON_FRAG, COMMON_VERT, U } from '../engine/env.ts';
 import { hasProduct } from '../../../shared/city.ts';
@@ -30,7 +31,7 @@ export class Future {
   constructor(private scene: THREE.Scene) {}
 
   /** Learn whether this city has any. */
-  async load() { if (!hasProduct('future')) return false; try { const r = await fetch('/city/future/meta.json', { priority: 'low' }); if (r.ok) { this.meta = (await r.json()) as Meta; this.models = this.meta.models; this.credit = this.meta.credit ?? ''; } } catch { /* a city without them */ } return this.models.length > 0; }
+  async load() { if (!hasProduct('future')) return false; try { const r = await fetch(rooted('/city/future/meta.json'), { priority: 'low' }); if (r.ok) { this.meta = (await r.json()) as Meta; this.models = this.meta.models; this.credit = this.meta.credit ?? ''; } } catch { /* a city without them */ } return this.models.length > 0; }
 
   async show(on: boolean) {
     this.on = on && this.models.length > 0; if (this.on && !this.mesh) await (this.loading ??= this.build());
@@ -39,7 +40,7 @@ export class Future {
 
   private async build() {
     try {
-      const b = await (await fetch(`/city/future/mesh.bin?v=${this.meta!.v}`)).arrayBuffer(), dv = new DataView(b);
+      const b = await (await fetchBin(`/city/future/mesh.bin?v=${this.meta!.v}`)).arrayBuffer(), dv = new DataView(b);
       if (dv.getUint32(0, true) !== 0x3246424c) throw new Error('not a future mesh');          // "LBF2"
       const nv = dv.getUint32(4, true), ni = dv.getUint32(8, true), g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(b, 12, nv * 3), 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(b, 12 + nv * 12, ni), 1));

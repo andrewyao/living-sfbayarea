@@ -1,0 +1,19 @@
+# The map-only Bay Area site: static files, no Worker script, so page views use none of the account's Worker requests.
+# tools/deploy-map.sh builds the files and publishes them.
+name = "living-sfbayarea"
+compatibility_date = "2026-11-01"
+workers_dev = false
+preview_urls = false
+# These run before the andrewyao-app Worker, which owns the rest of andrewyao.app.
+routes = [
+  { pattern = "andrewyao.app/living-sfbayarea", zone_name = "andrewyao.app" },
+  { pattern = "andrewyao.app/living-sfbayarea/*", zone_name = "andrewyao.app" },
+  # earlier addresses, kept so old links redirect (see _redirects in tools/deploy-map.sh)
+  { pattern = "andrewyao.app/live-sfbay", zone_name = "andrewyao.app" },
+  { pattern = "andrewyao.app/live-sfbay/*", zone_name = "andrewyao.app" },
+  { pattern = "andrewyao.app/live-sf", zone_name = "andrewyao.app" },
+  { pattern = "andrewyao.app/live-sf/*", zone_name = "andrewyao.app" },
+]
+
+[assets]
+directory = "../../out/map-only"
