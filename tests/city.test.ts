@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DataUtils } from 'three';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { ADAPTER_DIRS, loadAdapters, loadRegistry, REGISTRY_DIRS, ROOT, tilesCity, tilesDir } from '../server/src/core/load.ts';
@@ -9,7 +10,7 @@ import { check, CITY, ENGINE, hasProduct, PRODUCTS } from '../shared/city.ts';
 import { sunMoon } from '../web/src/engine/sky.ts';
 import { toLat, toLon, toX, toZ } from '../shared/geo.ts';
 import { Path, aircraftModel, skyY } from '../web/src/live/fleet.ts';
-import { decodeHeight, decodeTile } from '../web/src/engine/codec.ts';
+import { decodeHeight, decodeTile, halfOf16th } from '../web/src/engine/codec.ts';
 import { LAYERS, layerOfEvent } from '../web/src/live/layers.ts';
 
 describe('registry', async () => {
@@ -106,6 +107,7 @@ describe('sky', () => {
 
 describe('geometry', () => {
   it('round-trips coordinates', () => { const lon = CENTER.lon + 0.0553, lat = CENTER.lat + 0.0089; expect(toLon(toX(lon))).toBeCloseTo(lon, 9); expect(toLat(toZ(lat))).toBeCloseTo(lat, 9); expect(toX(CENTER.lon)).toBe(0); });
+  it('writes terrain heights as half floats', () => { for (const n of [0, 1, 18, 1023, 1025, 4001, 18696, 32767, -1, -797]) expect(halfOf16th(n)).toBe(DataUtils.toHalfFloat(n / 16)); });
   it('projects onto a path and back', () => { const p = new Path(Float32Array.from([0, 0, 5, 0, 100, 0, 5, 1, 100, 100, 9, 0])); expect(p.len).toBe(200); const [s, d] = p.project(50, 4); expect(s).toBeCloseTo(50); expect(d).toBeCloseTo(4); const o = p.at(150, { x: 0, y: 0, z: 0, tx: 0, tz: 0, u: 0 }); expect([o.x, o.z, o.y]).toEqual([100, 50, 7]); });
   it('picks plausible aircraft', () => { expect(aircraftModel('B789')).toBe('wide'); expect(aircraftModel('A321')).toBe('narrow'); expect(aircraftModel('E75L')).toBe('regional'); expect(aircraftModel('', 'A7')).toBe('heli'); expect(skyY(200)).toBe(200); expect(skyY(10000)).toBeLessThan(2500); });
   it('gives every switchable event a layer', () => {
@@ -123,6 +125,13 @@ describe.skipIf(!existsSync(city + '/meta.json') || tilesCity() !== CITY.id)('ba
   it('lists only tiles that exist', () => { for (const k of ['g', 'b', 'm', 't', 'f', 'l']) { const have = new Set(readdirSync(`${city}/${k}`)); expect(meta.tiles[k].filter(([x, y]: number[]) => !have.has(`${x}_${y}.bin.gz`))).toEqual([]); } });
   // the fullest tile, since a city's centre can be open water
   const size = ([x, y]: number[]) => statSync(`${city}/b/${x}_${y}.bin.gz`).size;
+  it.skipIf(!meta?.coarse)('ships a coarse terrain grid that agrees with the full one', () => {
+    const grid = (file: string, w: number, h: number) => { const z = gunzipSync(readFileSync(`${city}/${file}.bin.gz`)); return decodeHeight(z.buffer.slice(z.byteOffset, z.byteOffset + z.byteLength) as ArrayBuffer, w, h); };
+    const { gw, gh, cell } = meta.coarse, full = grid('height', meta.gw, meta.gh), coarse = grid('height-coarse', gw, gh); let worst = 0;
+    expect([(gw - 1) * cell, (gh - 1) * cell]).toEqual([(meta.gw - 1) * meta.cell, (meta.gh - 1) * meta.cell]);
+    for (let r = 0; r < gh; r++) for (let c = 0; c < gw; c++) worst = Math.max(worst, Math.abs(coarse[r * gw + c] - full[r * 2 * meta.gw + c * 2]));
+    expect(worst).toBeLessThanOrEqual(2); // 1/8 m, half a coarse step
+  });
   it('decodes tiles into geometry inside their own bounds', () => { const [x, y] = meta.tiles.b.reduce((a: number[], b: number[]) => (size(b) > size(a) ? b : a)), z = gunzipSync(readFileSync(`${city}/b/${x}_${y}.bin.gz`)), { s } = decodeTile(z.buffer.slice(z.byteOffset, z.byteOffset + z.byteLength) as ArrayBuffer); let far = 0; for (let i = 0; i < s.p.length; i += 4) far = Math.max(far, Math.abs(s.p[i] / 16)); expect(far).toBeGreaterThan(450); expect(far).toBeLessThan(1200); expect(Math.max(...Array.from(s.i.subarray(0, 3000) as Uint16Array))).toBeLessThan(s.p.length / 4); });
 });
 

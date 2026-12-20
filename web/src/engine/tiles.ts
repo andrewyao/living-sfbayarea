@@ -3,21 +3,27 @@ import * as THREE from 'three';
 import { CITY, hasProduct } from '../../../shared/city.ts';
 import { landmarkIsInjected, repairLandmarkTile, suppressLandmarkOverlaps, tilesKeptNear, keepFootprints, raiseReflectingPool } from './landmarks.ts';
 import { U } from './env.ts';
-import { groundMaterial } from './ground.ts';
+import { groundMaterial, MATS } from './ground.ts';
 import { buildingMaterial, depthMaterial, farDepthMaterial } from './buildings.ts';
 import { waterMaterial, shore } from './water.ts';
-import { decodeHeight, type Sections } from './codec.ts';
+import type { Sections } from './codec.ts';
 import { lampMaterial, treeDepth, treeGeometry, treeMaterial, treeUniforms } from './trees.ts';
 
 export interface CityMeta {
   lat0: number; lon0: number; tile: number; cell: number; gx0: number; gn0: number; gw: number; gh: number; built: string; v?: string;
+  /** a lighter terrain grid for the first view, when the bake made one */ coarse?: Grid;
   tiles: Record<'g' | 'f' | 'b' | 'm' | 'l' | 't', [number, number][]>; hoods: { n: string; x: number; y: number; a: number; r: [number, number][] }[]; styles: string[];
 }
+interface Grid { gw: number; gh: number; cell: number }
 type Decoded = { head: any; s: Sections; bytes: number };
 interface Tile { key: string; kind: string; tx: number; ty: number; cx: number; cz: number; state: 0 | 1 | 2 | 3; objs: THREE.Object3D[]; used: number; info?: Int16Array; names?: string[]; bytes: number; wantT: number; fails: number }
 
 /** normalized int16 -> metres */
 const SC = 32767 / 16;
+/** Distant ground and skyline fetched ahead of need, in metres around where the camera is headed. */
+const AHEAD = 16000;
+/** The visitor's browser asks sites to go easy on data: fetch only what is on screen. */
+const SPARING = typeof navigator !== 'undefined' && (navigator as any).connection?.saveData === true;
 /** Free the CPU copy once the GPU has it; a lost context reloads the page. */
 function once<T extends THREE.BufferAttribute>(a: T): T { a.onUpload(function (this: any) { this.array = null; } as any); return a; }
 function geom(p: Int16Array, a: Uint8Array, i: Uint16Array | Uint32Array, r: number): THREE.BufferGeometry {
@@ -32,7 +38,7 @@ function geom(p: Int16Array, a: Uint8Array, i: Uint16Array | Uint32Array, r: num
 /** Streams and level-of-details the baked city. */
 export class City {
   group = new THREE.Group();
-  heightData!: Float32Array; meta!: CityMeta; version = '';
+  heightData!: Float32Array; private grid!: Grid; private fullTerrain: (() => Promise<void>) | null = null; meta!: CityMeta; version = '';
   private have: Record<string, Set<string>> = {};
   private tiles = new Map<string, Tile>();
   private queue: Tile[] = []; private inflight = 0; private ready: (() => void)[] = [];
@@ -48,20 +54,22 @@ export class City {
   /** the far tiles' shadow caster: same cell mask and landmark cut-outs as the visible pass (buildings.ts farDepthMaterial) */
   private farDepth = farDepthMaterial(this.keepVec);
 
-  private workers: Worker[] = []; private jobs = new Map<number, { ok: (d: Decoded) => void; no: (e: unknown) => void }>(); private jid = 0;
-  private decode(url: string): Promise<Decoded> {
+  private workers: Worker[] = []; private jobs = new Map<number, { ok: (d: any) => void; no: (e: unknown) => void }>(); private jid = 0;
+  private decode(url: string, grid?: Grid): Promise<any> {
     if (!this.workers.length) for (let i = 0; i < Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 1)); i++) { const w = new Worker(new URL('./tile.worker.ts', import.meta.url), { type: 'module' }); w.onmessage = (e) => { const j = this.jobs.get(e.data.id); this.jobs.delete(e.data.id); if (e.data.error) j?.no(e.data.error); else j?.ok(e.data); }; this.workers.push(w); }
-    return new Promise((ok, no) => { const id = ++this.jid; this.jobs.set(id, { ok, no }); this.workers[id % this.workers.length].postMessage({ id, url }); });
+    return new Promise((ok, no) => { const id = ++this.jid; this.jobs.set(id, { ok, no }); this.workers[id % this.workers.length].postMessage({ id, url, grid }); });
+  }
+  private async loadTerrain(file: string, g: Grid) {
+    const { metres, tex } = (await this.decode(`/city/${file}.bin?v=${this.version}`, { gw: g.gw, gh: g.gh, cell: g.cell })) as { metres: Float32Array; tex: Uint16Array }, m = this.meta;
+    const t = new THREE.DataTexture(tex, g.gw, g.gh, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+    this.heightData = metres; this.grid = g; U.uHeight.value?.dispose(); U.uHeight.value = t;
+    U.uHeightBox.value.set(m.gx0 - g.cell / 2, -(m.gn0 + (g.gh - 1) * g.cell) - g.cell / 2, g.gw * g.cell, g.gh * g.cell);
   }
   async init(onProgress: (s: string) => void) {
     this.meta = await (await fetch(rooted('/city/meta.json'), { cache: 'no-cache' })).json(); this.version = this.meta.v ?? this.meta.built;
     for (const [k, v] of Object.entries(this.meta.tiles)) this.have[k] = new Set(v.map(([x, y]) => `${x}_${y}`));
     onProgress('terrain');
-    const m = this.meta, h = decodeHeight(await (await fetchBin('/city/height.bin?v=' + this.version)).arrayBuffer(), m.gw, m.gh);
-    this.heightData = new Float32Array(h.length); const tex = new Uint16Array(m.gw * m.gh);
-    for (let r = 0; r < m.gh; r++) for (let c = 0; c < m.gw; c++) { const v = h[r * m.gw + c] / 16; this.heightData[r * m.gw + c] = v; tex[(m.gh - 1 - r) * m.gw + c] = THREE.DataUtils.toHalfFloat(v); }
-    const t = new THREE.DataTexture(tex, m.gw, m.gh, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
-    U.uHeight.value = t; const z0 = -(m.gn0 + (m.gh - 1) * m.cell); U.uHeightBox.value.set(m.gx0 - m.cell / 2, z0 - m.cell / 2, m.gw * m.cell, m.gh * m.cell);
+    if (this.meta.coarse) { await this.loadTerrain('height-coarse', this.meta.coarse); this.fullTerrain = () => this.loadTerrain('height', this.meta); } else await this.loadTerrain('height', this.meta);
     try {
       const b = await (await fetchBin('/city/shore.bin?v=' + this.version)).arrayBuffer(), dv = new Float32Array(b, 0, 6), [x, z, w, hh, nw, nh] = dv; this.shoreData = new Uint8Array(b, 24); this.shoreBox = [x, z, w, hh, nw, nh];
       const st = new THREE.DataTexture(new Uint8Array(b, 24), nw, nh, THREE.RedFormat); st.minFilter = st.magFilter = THREE.LinearFilter; st.wrapS = st.wrapT = THREE.ClampToEdgeWrapping; st.needsUpdate = true;
@@ -71,8 +79,8 @@ export class City {
     this.sea = new THREE.Mesh(sg, this.mats.sea); this.sea.frustumCulled = false; this.sea.renderOrder = 9; /* after the land, so hidden water costs nothing */ this.group.add(this.sea);
   }
   height(x: number, z: number): number {
-    const m = this.meta, fx = Math.min(Math.max((x - m.gx0) / m.cell, 0), m.gw - 1.001), fn = Math.min(Math.max((-z - m.gn0) / m.cell, 0), m.gh - 1.001), i = fx | 0, j = fn | 0, a = fx - i, b = fn - j, H = this.heightData, o = j * m.gw + i;
-    return (H[o] * (1 - a) + H[o + 1] * a) * (1 - b) + (H[o + m.gw] * (1 - a) + H[o + m.gw + 1] * a) * b;
+    const m = this.meta, { gw, gh, cell } = this.grid, fx = Math.min(Math.max((x - m.gx0) / cell, 0), gw - 1.001), fn = Math.min(Math.max((-z - m.gn0) / cell, 0), gh - 1.001), i = fx | 0, j = fn | 0, a = fx - i, b = fn - j, H = this.heightData, o = j * gw + i;
+    return (H[o] * (1 - a) + H[o + 1] * a) * (1 - b) + (H[o + gw] * (1 - a) + H[o + gw + 1] * a) * b;
   }
   waterInView = true; private shoreData: Uint8Array | null = null; private shoreBox = [0, 0, 1, 1, 1, 1]; private ray = new THREE.Raycaster();
   /** Is open sea on screen? Tested at a few points against the shore raster. */
@@ -81,6 +89,20 @@ export class City {
     for (let j = 0; j < 4; j++) for (let i = 0; i < 6; i++) { this.ray.setFromCamera(v.set((i + 0.5) / 3 - 1, (j + 0.5) / 2 - 1), cam); const r = this.ray.ray; if (r.direction.y > -0.02) continue; p.copy(r.origin).addScaledVector(r.direction, -r.origin.y / r.direction.y); const u = Math.floor(((p.x - x0) / w) * nw), q = Math.floor(((p.z - z0) / h) * nh); if (u < 0 || q < 0 || u >= nw || q >= nh || d[q * nw + u] > 0) return true; }
     return false;
   }
+  private stands = new Map<Tile, THREE.Mesh>();
+  /** Plain land in place of a distant tile still on its way, from the terrain and shore already here, so a long flight never crosses open sea where a town should be. */
+  private standIn(t: Tile): THREE.Mesh | null {
+    const d = this.shoreData; if (!d) return null; const [x0, z0, w, h, nw, nh] = this.shoreBox, N = 32, step = 4000 / N, p: number[] = [], a: number[] = [], idx: number[] = [], hs = new Float32Array((N + 1) ** 2);
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) hs[j * (N + 1) + i] = this.height(t.cx - 2000 + i * step, t.cz - 2000 + j * step);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const x = -2000 + i * step, z = -2000 + j * step, u = Math.floor(((t.cx + x + step / 2 - x0) / w) * nw), v = Math.floor(((t.cz + z + step / 2 - z0) / h) * nh); if (u < 0 || v < 0 || u >= nw || v >= nh || d[v * nw + u] > 0) continue;
+      const o = j * (N + 1) + i, y = [hs[o], hs[o + 1], hs[o + N + 2], hs[o + N + 1]], n = p.length / 4, mat = Math.max(...y) > 90 ? MATS.scrub : MATS.residential;
+      [[0, 0], [1, 0], [1, 1], [0, 1]].forEach(([e, s], k) => { p.push((x + e * step) * 16, Math.round(y[k] * 16), (z + s * step) * 16, 0); a.push(mat, 128, 0, 0); }); idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
+    }
+    const o = new THREE.Mesh(geom(Int16Array.from(p), Uint8Array.from(a), Uint16Array.from(idx), 2900), this.mats.far);
+    this.masked(o, t, 'gmask'); o.position.set(t.cx, 0, t.cz); o.scale.setScalar(SC); o.matrixAutoUpdate = false; o.updateMatrix(); this.group.add(o); o.updateMatrixWorld(true); this.stands.set(t, o); return o;
+  }
+  private masked(o: THREE.Mesh, t: Tile, which: 'gmask' | 'bmask') { o.onBeforeRender = (_r, _s, _c, _g, mat: any) => { if (!mat.uniforms?.uMaskLo) return; mat.uniforms.uMaskLo.value = (t as any)[which] ?? 0; mat.uniformsNeedUpdate = true; }; }
   /** Scene objects for a loaded tile, hidden until chosen. */
   private build(t: Tile, d: Decoded) {
     const { head, s } = d; t.bytes = d.bytes;
@@ -88,7 +110,8 @@ export class City {
       o.position.set(t.cx, 0, t.cz); o.scale.setScalar(SC); o.renderOrder = order; o.matrixAutoUpdate = false; o.updateMatrix(); o.visible = false; if (cast) { o.userData.cast = true; o.userData.depth = depthMaterial; }
       this.group.add(o); t.objs.push(o); o.updateMatrixWorld(true);
     };
-    const masked = (o: THREE.Mesh, which: 'gmask' | 'bmask') => { o.onBeforeRender = (_r, _s, _c, _g, mat: any) => { if (!mat.uniforms?.uMaskLo) return; mat.uniforms.uMaskLo.value = (t as any)[which] ?? 0; mat.uniformsNeedUpdate = true; }; };
+    const masked = (o: THREE.Mesh, which: 'gmask' | 'bmask') => this.masked(o, t, which);
+    const stand = this.stands.get(t); if (stand) { this.group.remove(stand); stand.geometry.dispose(); this.stands.delete(t); }
     const R = t.kind === 'f' || t.kind === 'l' ? 2900 : 740;
     if (t.kind === 'g') {
       if (s.bp) add(new THREE.Mesh(geom(s.bp, s.ba, s.bi, R), this.mats.base), 0);
@@ -139,12 +162,13 @@ export class City {
   private show(t: Tile | null, on: boolean) { if (t && t.state === 2) for (const o of t.objs) o.visible = on; }
 
   /** Choose levels for this frame. `dist` is camera distance to each tile in metres. */
-  update(cam: THREE.PerspectiveCamera, frustum: THREE.Frustum, focus: THREE.Vector3, budgetMs = 5) {
+  update(cam: THREE.PerspectiveCamera, frustum: THREE.Frustum, focus: THREE.Vector3, goal: { x: number; z: number }, budgetMs = 5) {
     this.frame++;
     const end = performance.now() + budgetMs; while (this.ready.length && performance.now() < end) this.ready.shift()!();
     const pxScale = Math.tan((cam.fov * Math.PI) / 360) * 2, q = this.quality, sph = new THREE.Sphere();
     const NEAR_G = (3300 * q) / pxScale, FULL = (2100 * q) / pxScale, MID = (6400 * q) / pxScale, TREE = (2700 * q) / pxScale, TREE1 = (1000 * q) / pxScale; let water = false;
     for (const t of this.tiles.values()) if (t.state === 2) for (const o of t.objs) o.visible = false;
+    for (const o of this.stands.values()) o.visible = false;
     const gmask = new Map<string, number>(), bmask = new Map<string, number>(); this.casters.length = 0; this.lights.length = 0;
     const cp = cam.position; let miss = 0;
     const X0 = this.meta.gx0 / 1000, X1 = X0 + (this.meta.gw - 1) / 32, Y0 = this.meta.gn0 / 1000, Y1 = Y0 + (this.meta.gh - 1) / 32;
@@ -168,10 +192,17 @@ export class City {
       const [tx, ty] = k.split('_').map(Number), cx = tx * 4000 + 2000, cz = -(ty * 4000 + 2000); sph.center.set(cx, 60, cz); sph.radius = 3000;
       const full = (kind === 'f' ? gmask : bmask).get(k) ?? 0; if (!frustum.intersectsSphere(sph)) continue;
       const d = Math.hypot(cp.x - cx, cp.y, cp.z - cz), t = this.get(kind, tx, ty)!; this.want(t, d * 0.5 + (kind === 'l' ? 3000 : 0)); (t as any).gmask = (t as any).bmask = full;
-      if (t.state === 2 && full < 65535) { for (const o of t.objs) { o.visible = true; if (kind === 'l' && d < MID * 1.6) this.casters.push(o); } } else if (t.state !== 2) miss++;
+      if (t.state === 2 && full < 65535) { for (const o of t.objs) { o.visible = true; if (kind === 'l' && d < MID * 1.6) this.casters.push(o); } } else if (t.state !== 2) { miss++; if (kind === 'f' && full < 65535) { const o = this.stands.get(t) ?? this.standIn(t); if (o) o.visible = true; } }
     }
-    // Distant terrain and skyline are small. Once the first view is in, fetch all of it so no flight ever outruns the ground.
-    if (this.loadedOnce && q >= 0.7 && this.queue.length === 0 && this.inflight < 3) for (const kind of ['f', 'l'] as const) { let n = 0; for (const k of this.have[kind]) { const [tx, ty] = k.split('_').map(Number), t = this.get(kind, tx, ty)!; if (t.state === 0 && n++ < 2) this.want(t, 9e5); else if (t.state !== 0) t.used = this.frame; } }
+    // Once the first view is in: the full terrain, then distant ground and skyline around where the camera is headed, nearest first.
+    if (this.loadedOnce && !SPARING && this.queue.length === 0 && this.inflight < 3) {
+      if (this.fullTerrain) { const load = this.fullTerrain; this.fullTerrain = null; void load().catch(() => { /* the coarse grid stays */ }); }
+      if (q >= 0.7) for (const kind of ['f', 'l'] as const) {
+        const near: [number, Tile][] = [];
+        for (const k of this.have[kind]) { const [tx, ty] = k.split('_').map(Number), t = this.get(kind, tx, ty)!; if (t.state !== 0) { t.used = this.frame; continue; } const d = Math.hypot(t.cx - goal.x, t.cz - goal.z); if (d < AHEAD) near.push([d, t]); }
+        near.sort((a, b) => a[0] - b[0]); for (const [d, t] of near.slice(0, 2)) this.want(t, 9e5 + d);
+      }
+    }
     this.waterInView = water || this.seaInView(cam);
     this.pending = miss + this.ready.length; if (!this.loadedOnce && miss === 0 && this.frame > 5) this.loadedOnce = true;
     this.pump(); if (this.frame % 120 === 0) this.evict();

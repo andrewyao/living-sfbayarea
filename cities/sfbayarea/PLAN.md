@@ -19,13 +19,25 @@ Written 19 December 2026. Timings are from the live site, a desktop Chrome engin
 
 ### Steps
 
-- [ ] **1. Repeatable measurement.** Add a script that reports time and bytes to the opening view, and total bytes, on a normal and a 10 Mbps connection. Tiles load in a web worker, so check that the speed limit applies there too. Record the numbers before any change.
-- [ ] **2. Coarse terrain first.** Publish a half-resolution height file (1.1 MB measured) for the opening view, then swap in the full one (3.4 MB at 0.25 m steps) in the background. Saves about 4 MB up front. Roads and buildings are baked against the full grid, so check hills (Twin Peaks, Marin) for floating or buried objects during the swap.
-- [ ] **3. Names after the view.** Load `places.json` once the opening view is in, or at once if the visitor opens search. Saves 1 MB up front. Labels appear slightly later.
-- [ ] **4. Gentler background loading.** Fetch distant tiles nearest first and within a set distance, not all 27 MB. Skip it when the browser asks to save data. Check that a flight from San Francisco to San Jose does not outrun the ground.
-- [ ] **5. Test, publish, measure again** with the script from step 1.
+- [x] **1. Repeatable measurement.** `node tools/measure-load.mjs [site folder] --mbps 10` serves a build through one shared speed limit, web workers included.
+- [x] **2. Coarse terrain first.** `tools/bake/codec.py` writes `height-coarse.bin.gz` (1.1 MB: half the resolution, 0.25 m steps). The full grid follows the opening view. Twin Peaks and Marin look slightly softer until then, with nothing floating or buried. The full file stays at 1/16 m, 5.1 MB; storing it in 0.25 m steps would save about another 1.7 MB in the background.
+- [x] **3. Names after the view**, or at once when search opens.
+- [x] **4. Gentler background loading.** Distant tiles load nearest first, within 16 km of where the camera is headed, and not at all when the browser asks to save data. A tile still on its way is drawn as plain land from the terrain and shoreline, so a flight from San Francisco to San Jose no longer shows sea where towns should be.
+- [x] **5. Tested, published and measured again**, 19 December 2026.
 
-**Target:** opening download from 12 MB to about 7 MB, and the background total cut by at least half, with the opening view looking the same.
+### Result
+
+Local build, opening view, `tools/measure-load.mjs`:
+
+| | Before | After |
+|---|---|---|
+| Opening view complete, 10 Mbps | 11.9 s | 6.1 s |
+| Opening view complete, San Jose, 10 Mbps | 9.2 s | 5.0 s |
+| Downloaded by then, 10 Mbps | 13.6 MB | 7.0 MB |
+| Downloaded in all | 38.7 MB | 17.7 MB |
+| San Francisco to San Jose, leaving at once: frames with missing ground | 63% | 0% |
+
+The cost: after background loading has finished, that same flight used to show full detail all the way. Now it crosses plain land that fills in as tiles arrive. Both builds complete the San Jose view about 2 s after landing.
 
 ## Part 2: bridges
 
