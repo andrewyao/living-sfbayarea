@@ -6,6 +6,9 @@ workers_dev = false
 preview_urls = false
 # These run before the andrewyao-app Worker, which owns the rest of andrewyao.app.
 routes = [
+  { pattern = "andrewyao.app/live-sfbay", zone_name = "andrewyao.app" },
+  { pattern = "andrewyao.app/live-sfbay/*", zone_name = "andrewyao.app" },
+  # the first address, kept so old links redirect (see _redirects in tools/deploy-map.sh)
   { pattern = "andrewyao.app/live-sf", zone_name = "andrewyao.app" },
   { pattern = "andrewyao.app/live-sf/*", zone_name = "andrewyao.app" },
 ]
