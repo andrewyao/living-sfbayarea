@@ -2,13 +2,16 @@ import { defineConfig, type Plugin } from 'vite';
 import { cpSync, createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CITY as FILE, ENGINE, type City } from '../shared/city.ts';
+import { CITY, ENGINE } from '../shared/city.ts';
 const root = fileURLToPath(new URL('.', import.meta.url)), repo = join(root, '..');
-/** MAP_ONLY=1 builds plain files for a host with no server behind it. BASE_PATH is the path the site sits under; PUBLIC_URL its full address. */
-const LIVE = process.env.MAP_ONLY !== '1', BASE = process.env.BASE_PATH ?? '/', PUBLIC_URL = (process.env.PUBLIC_URL ?? '').replace(/\/+$/, '');
+/**
+ * LIVE_DATA says what is behind the page: "server" (the Node server) or "poll" (plain files and the edge Worker in
+ * deploy/cloudflare). BASE_PATH is the path the site sits under; PUBLIC_URL its full address.
+ */
+const DATA = process.env.LIVE_DATA || 'server', SERVER = DATA === 'server', BASE = process.env.BASE_PATH ?? '/', PUBLIC_URL = (process.env.PUBLIC_URL ?? '').replace(/\/+$/, '');
 if (!/^\/([\w-]+\/)*$/.test(BASE)) throw new Error(`BASE_PATH must start and end with "/", not "${BASE}"`);
-if (!LIVE && !PUBLIC_URL) throw new Error('A map-only build needs PUBLIC_URL: no server fills it in later.');
-const CITY: City = LIVE ? FILE : { ...FILE, description: FILE.mapOnly?.description ?? FILE.description, text: { ...FILE.text, ...FILE.mapOnly?.text } };
+if (!['server', 'poll'].includes(DATA)) throw new Error(`LIVE_DATA must be server or poll, not "${DATA}"`);
+if (!SERVER && !PUBLIC_URL) throw new Error('A build without the Node server needs PUBLIC_URL: no server fills it in later.');
 const cityDir = join(repo, 'cities', CITY.id), cityStatic = join(cityDir, 'static'), out = process.env.OUT_DIR ? resolve(repo, process.env.OUT_DIR) : join(root, '../dist');
 const tiles = join(process.env.TILES_DIR ? resolve(repo, process.env.TILES_DIR) : join(root, 'public'), 'city');
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -31,7 +34,7 @@ const manifest = () => JSON.stringify({
 });
 const city: Plugin = {
   name: 'city',
-  config: () => ({ define: { __CITY__: JSON.stringify(CITY), __SITE__: JSON.stringify({ base: BASE, live: LIVE }), __HAS_PREVIEW__: existsSync(join(cityStatic, 'media/preview.mp4')) } }),
+  config: () => ({ define: { __CITY__: JSON.stringify(CITY), __SITE__: JSON.stringify({ base: BASE, data: DATA }), __HAS_PREVIEW__: existsSync(join(cityStatic, 'media/preview.mp4')) } }),
   transformIndexHtml(html) {
     const boot = existsSync(join(cityDir, 'boot.svg')) ? readFileSync(join(cityDir, 'boot.svg'), 'utf8').trim() : BOOT;
     // what search engines and link previews read: the site and who made it, as schema.org data (%PUBLIC_URL% is filled in by the server)
@@ -42,7 +45,7 @@ const city: Plugin = {
     // Vite moves the files it bundles under BASE; the addresses it does not know are moved here
     if (BASE !== '/') html = html.replace(/(href|src)="\/(icon\.svg|favicon\.ico|manifest\.webmanifest|city\/|media\/)/g, `$1="${BASE}$2`);
     const page = html.replaceAll('%CITY_TITLE%', esc(CITY.title)).replaceAll('%CITY_NAME%', esc(CITY.name)).replaceAll('%CITY_REGION%', esc(CITY.region)).replaceAll('%CITY_DESC%', esc(CITY.description)).replaceAll('%CITY_PICTURE%', esc(CITY.text?.picture ?? CITY.title)).replaceAll('%CITY_LD%', () => ld).replaceAll('%CITY_BY%', () => (by ? `<p>${by}</p>` : '')).replaceAll('%CITY_BOOT%', boot);
-    return LIVE ? page : page.replaceAll('%PUBLIC_URL%', PUBLIC_URL);
+    return SERVER ? page : page.replaceAll('%PUBLIC_URL%', PUBLIC_URL);
   },
   configureServer(s) {
     s.middlewares.use((req, res, next) => {

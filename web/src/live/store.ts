@@ -1,8 +1,10 @@
-import { LIVE, rooted } from '../site.ts';
+import { DATA, rooted } from '../site.ts';
 import type { CityEvent, Delta, Entity, EnvReading, Observation, SourceHealth } from '../../../shared/model.ts';
 
 type Fn = () => void;
-/** Client mirror of the server's state, kept in step over Server-Sent Events. */
+/** Every visitor's question counts against the host's daily allowance, and vehicles coast along their heading between answers. */
+const POLL_MS = 30e3, POLL_MAX_MS = 300e3;
+/** Client mirror of the live state, kept in step over the Node server's event stream or by asking the edge Worker again. */
 export class Live {
   entities = new Map<string, Entity>(); events = new Map<string, CityEvent>(); env = new Map<string, EnvReading>(); obs = new Map<string, Observation>(); health = new Map<string, SourceHealth>();
   skew = 0; connected = false; lastMsg = 0; private es: EventSource | null = null; private wait = 1000;
@@ -11,17 +13,18 @@ export class Live {
   get<T = any>(k: string): T | undefined { return this.env.get(k)?.value as T; }
   /** A hidden tab holds no stream: it is a request that never ends, and nobody is watching. Visible again, it reconnects and the server's snapshot brings it up to date. */
   private hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+  constructor(private data = DATA) {}
   private watching = false;
   private watchVisibility() {
     if (this.watching || typeof document === 'undefined') return; this.watching = true;
     document.addEventListener('visibilitychange', () => {
-      if (this.hidden()) { const es = this.es; this.es = null; es?.close(); this.state(false); }
+      if (this.hidden()) { const es = this.es; this.es = null; es?.close(); this.hush(); this.state(false); }
       else if (!this.es) { this.wait = 1000; this.start(); }
     });
   }
   start() {
-    if (!LIVE) return;
     this.watchVisibility(); if (this.hidden()) { this.es?.close(); this.es = null; return; }
+    if (this.data === 'poll') { this.pollWait = POLL_MS; void this.poll(); return; }
     this.es?.close(); const es = (this.es = new EventSource(rooted('/api/stream'))); this.lastMsg = Date.now();
     es.addEventListener('s', (m) => { this.wait = 1000; this.snapshot(JSON.parse((m as MessageEvent).data)); this.state(true); });
     es.addEventListener('d', (m) => { this.lastMsg = Date.now(); this.delta(JSON.parse((m as MessageEvent).data), false); });
@@ -30,6 +33,18 @@ export class Live {
     if (!this.dog) this.dog = setInterval(() => { if (this.es && Date.now() - this.lastMsg > 45000) { this.state(false); this.es.close(); this.start(); } }, 10000);
   }
   private dog: any = 0;
+  private pollWait = POLL_MS; private pollT: any = 0; private ask: AbortController | null = null;
+  private hush() { clearTimeout(this.pollT); this.ask?.abort(); this.ask = null; }
+  /** Each answer is the whole picture, so it goes through the same door as the stream's opening snapshot. */
+  private async poll() {
+    this.hush(); const ask = (this.ask = new AbortController()), late = setTimeout(() => ask.abort(), 20000);
+    try {
+      const r = await fetch(rooted('/api/live'), { signal: ask.signal }); if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = (await r.json()) as Delta; if (this.ask !== ask) return;
+      this.pollWait = POLL_MS; this.snapshot(d); this.state(true);
+    } catch { if (this.ask !== ask) return; this.pollWait = Math.min(POLL_MAX_MS, this.pollWait * 2); this.state(false); } finally { clearTimeout(late); }
+    this.pollT = setTimeout(() => void this.poll(), this.pollWait * (0.9 + Math.random() * 0.2));
+  }
   private state(c: boolean) { if (c !== this.connected) { this.connected = c; this.onState.forEach((f) => f()); } }
   private clock(t: number) { const s = t - Date.now(); this.skew = this.skew ? this.skew * 0.9 + s * 0.1 : s; }
   private snapshot(d: Delta) {

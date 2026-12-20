@@ -131,8 +131,6 @@ export interface City {
     /** short paragraphs for About, on what else this city has to find */
     more?: string[];
   };
-  /** Words that replace `description` and fields of `text` in a map-only build (MAP_ONLY=1), which has no live data to speak of. */
-  mapOnly?: { description?: string; text?: City['text'] };
   /** where the code is, for the About panel */
   repo?: string;
   /** who made this city's site: shown as "by <name>" under the title and in About, linked when there is a `url` */
