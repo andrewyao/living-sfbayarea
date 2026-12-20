@@ -9,6 +9,10 @@ SITE=out/map-only
 rm -rf "$SITE"
 export OUT_DIR="$SITE/living-sfbayarea"
 npm run build
+# count page loads for andrewyao.app/stats (the andrewyao-app Worker answers /api/e)
+node -e 'const f = process.argv[1], s = fs.readFileSync(f, "utf8"), tag = `<script>navigator.sendBeacon?.("/api/e", \x27{"app":"living-sfbayarea","name":"visited"}\x27);</script>`;
+if (!s.includes("</head>")) throw new Error(`${f} has no </head>`);
+fs.writeFileSync(f, s.replace("</head>", () => `${tag}\n</head>`));' "$OUT_DIR/index.html"
 node tools/pack-map.mjs "$SITE" "$BASE_PATH"
 # addresses the site had before
 for old in live-sf live-sfbay; do printf '/%s %s 301\n/%s/* %s:splat 301\n' "$old" "$BASE_PATH" "$old" "$BASE_PATH"; done > "$SITE/_redirects"
