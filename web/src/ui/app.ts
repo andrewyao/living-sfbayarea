@@ -228,7 +228,10 @@ export class App {
   labelsOn: () => boolean = () => true; setLabels: (v: boolean) => void = () => {}; private layerChange() { saveLayers(); this.world.invalidate(); this.hooks.radar(); this.hooks.overlays?.(); this.renderFeed(); }
   private wardToast(l: { id: string; name: string }) { const n = [...this.live.events.values()].filter((e) => layerOfEvent(e)?.id === l.id).length; return n ? `${l.name}: ${n} wards` : `${l.name} is on. Counts appear when the feed has them.`; }
   private sw(name: string, v: boolean, fn: (v: boolean) => void) { return h('label', { class: 'ly' }, h('input', { type: 'checkbox', checked: v, onchange: (e: Event) => fn((e.target as HTMLInputElement).checked) }), h('i'), h('span', {}, name), h('b')); }
+  /** Called when search opens, and by whoever brings the names it looks through. */
+  onSearch: () => void = () => {}; searchAgain() { if (this.open === 'search') this.drawer.querySelector('input')?.dispatchEvent(new Event('input')); }
   private renderSearch() {
+    this.onSearch();
     const inp = h('input', { type: 'search', placeholder: LIVE ? 'A place, route, flight, vessel or event' : 'A place, street or neighborhood', 'aria-label': 'Search', autocomplete: 'off', spellcheck: false }), out = h('ul', { class: 'res' }); let first: (() => void) | null = null; const run = () => {
       const q = inp.value.trim().toLowerCase(), hits: { n: string; s: string; w: number; f: () => void }[] = []; if (q.length < 1) { out.replaceChildren(h('li', { class: 'hint' }, TEXT.searchHint ?? 'Try a street, a place, a flight or a route.')); first = null; return; }
       const add = (name: string, s: string, w: number, f: () => void) => { if (w <= 0) return; const p = presentName(name); hits.push({ n: p.n, s: p.s ?? s, w, f }); };

@@ -71,7 +71,9 @@ const app = new App(en, live, fleet, world, clock, { radar, drawHood, plain: (v)
 app.hoods = (CITY.neighborhoods ?? []).length ? CITY.neighborhoods!.map(([n, x, y]) => { const half = 420; return { n, x, y, a: 700000, r: [[x - half, y - half], [x + half, y - half], [x + half, y + half], [x - half, y + half], [x - half, y - half]] }; }) : en.city.meta.hoods;
 app.labelsOn = () => labels.on; app.setLabels = (v) => { labels.on = v; try { localStorage.setItem('lb.labels', JSON.stringify(v)); } catch { /* ignore */ } };
 if (LIVE) fetch(rooted('/api/sources'), { priority: 'low' }).then((r) => r.json()).then((l) => app.setNames(l)).catch(() => {});
-fetch(rooted('/city/places.json?v=' + en.city.version), { priority: 'low' }).then((r) => r.json()).then((d) => {
+/** Names for search and labels: a megabyte the first view does not need, so it follows the view, or a visitor who opens search sooner. */
+let names: Promise<void> | null = null;
+const loadNames = () => (names ??= fetch(rooted('/city/places.json?v=' + en.city.version)).then((r) => r.json()).then((d) => {
   const L: Place[] = [], K: Record<string, string> = { museum: 'Museum', attraction: 'Attraction', theatre: 'Theater', library: 'Library', university: 'University', college: 'College', hospital: 'Hospital', stadium: 'Stadium', park: 'Park', station: 'Station', lighthouse: 'Lighthouse', peak: 'Hill', bay: 'Water', monument: 'Monument', memorial: 'Memorial', fort: 'Fort', aerodrome: 'Airport', terminal: 'Airport terminal', place_of_worship: 'Place of worship', hotel: 'Hotel', artwork: 'Public art', townhall: 'City or town hall', courthouse: 'Courthouse' };
   app.poi = d.poi.map((p: any): Poi => ({ n: p.n, k: K[p.k.split('=')[1]] ?? p.k.split('=')[1].replace(/_/g, ' ').replace(/^./, (c: string) => c.toUpperCase()), x: p.x, z: -p.y, w: p.w })); for (const p of d.places) app.poi.push({ n: p.n, k: p.k[0].toUpperCase() + p.k.slice(1), x: p.x, z: -p.y, w: p.k === 'city' || p.k === 'town' ? 2 : 1 }); app.streets = d.streets.map((s: any) => [s[0], s[1], -s[2]]);
   for (const q of en.city.meta.hoods) L.push({ n: q.n, x: q.x, z: -q.y, rank: 20 - Math.min(9, q.a / 1.2e6), cls: 'hood', lo: 0.9, hi: 13, pad: 20 });
@@ -82,8 +84,9 @@ fetch(rooted('/city/places.json?v=' + en.city.version), { priority: 'low' }).the
   // representative point can also fall on the Mall; a city model with the same name is the right anchor.
   const mark = /^(museum|attraction|stadium|university|library|monument|lighthouse|theatre|park|fort|ship|castle|terminal|zoo|aquarium|college)$/;
   const top = d.poi.filter((p: any) => p.w && mark.test(String(p.k).split('=')[1] ?? '')).sort((a: any, b: any) => b.a - a.a); const seen = new Set<string>(); let i = 0; for (const p of top) { if (seen.has(p.n) || p.n.length > 34) continue; seen.add(p.n); let x = p.x, z = -p.y; const home = (CITY.models ?? []).find((m) => m.name === p.n) ?? (CITY.places ?? []).find(([n]) => n === p.n)?.[1]; if (home && typeof home.x === 'number' && typeof home.z === 'number' && Math.hypot(home.x - x, home.z - z) > 400) { x = home.x; z = home.z; } L.push({ n: p.n, x, z, rank: 40 + i++ * 0.01, cls: 'mark', lo: 0, hi: p.a > 60000 ? 4 : p.a > 6000 ? 2.2 : 1.1, pad: 14 }); if (i > 1400) break; }
-  for (const s of d.streets) if (s[0].length < 26) L.push({ n: s[0], x: s[1], z: -s[2], rank: 70, cls: 'st', lo: 0, hi: 0.75 }); labels.set(L);
-}).catch(() => {});
+  for (const s of d.streets) if (s[0].length < 26) L.push({ n: s[0], x: s[1], z: -s[2], rank: 70, cls: 'st', lo: 0, hi: 0.75 }); labels.set(L); app.searchAgain();
+}).catch(() => { names = null; }));
+app.onSearch = () => void loadNames();
 live.onEntity.push((e) => { if (clock.isLive) fleet.set(e); }); live.onDrop.push((id) => { if (clock.isLive) fleet.drop(id); }); live.onEnv.push((k) => { if (k === 'radar') radar(); });
 fleet.show = (t) => { const l = layerOfEntity(t.e); return !l || l.on || t.e.id === fleet.selected; };
 live.start(); void fleet.load().catch(() => {});
@@ -109,6 +112,7 @@ en.onFrame.push((dt, now) => { clock.tick(dt); sky(dt); fleet.update(now, dt, li
 // Dismissing the loading screen and landing the opening view are one step. When tiles are slow, the 15 s
 // fallback used to drop the screen alone, leaving the camera at its pulled-back start and the welcome unshown.
 function openUp(flySeconds: number) {
+  void loadNames();
   boot.classList.add('out'); setTimeout(() => boot.remove(), 1400);
   if (!hash) en.rig.flyTo(OPENING, flySeconds);
   // The card used to wait out the opening flight (5.2 s, 2.5 s on a shared view). WebKit showed nothing until that timer fired.
