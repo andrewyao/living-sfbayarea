@@ -1,0 +1,108 @@
+{
+  "coarseTerrain": true,
+  "osm": "https://download.geofabrik.de/north-america/us/california/norcal-latest.osm.pbf",
+  "gtfs": ["https://www.bart.gov/dev/schedules/google_transit.zip"],
+  "dense": [
+    "Bayview Hunters Point", "Bernal Heights", "Castro/Upper Market", "Chinatown", "Excelsior", "Financial District/South Beach",
+    "Glen Park", "Haight Ashbury", "Hayes Valley", "Inner Richmond", "Inner Sunset", "Japantown", "Lone Mountain/USF", "Marina",
+    "Mission", "Mission Bay", "Nob Hill", "Noe Valley", "North Beach", "Oceanview/Merced/Ingleside", "Outer Mission",
+    "Outer Richmond", "Pacific Heights", "Portola", "Potrero Hill", "Presidio Heights", "Russian Hill", "South of Market",
+    "Sunset/Parkside", "Tenderloin", "Twin Peaks", "Visitacion Valley", "West of Twin Peaks", "Western Addition",
+    "Oakland", "Berkeley", "Emeryville", "Alameda", "San Jose"
+  ],
+  "style": {
+    "townLow": [["wood", 8], ["stone", 2], ["brick", 1]],
+    "townMid": [["wood", 4], ["concrete", 3], ["modern", 2], ["brick", 2]],
+    "townBig": [["concrete", 5], ["industrial", 3], ["modern", 2]],
+    "tall": [["modern", 4], ["glass", 4], ["concrete", 3], ["stone", 1]],
+    "house": [["wood", 9], ["stone", 1]],
+    "big": [["industrial", 5], ["concrete", 4], ["modern", 1]]
+  },
+  "bridges": [
+    {
+      "name": "Golden Gate Bridge",
+      "source": "Roadway 74.65 m, towers and colour: OpenStreetMap. Rope spacing 50 ft, cable 0.92 m, width 27 m: goldengate.org. Cable sag and truss depth are estimates.",
+      "roads": "^Golden Gate Bridge",
+      "deck": [[-122.47652, 37.8081, null], [-122.47694, 37.8086], [-122.47725, 37.8093], [-122.477891, 37.814014, 74.65], [-122.479234, 37.825503, 74.65], [-122.4797, 37.8295], [-122.47985, 37.8308], [-122.48015, 37.8315], [-122.4808, 37.83225, null]],
+      "depth": 7.6,
+      "paint": "paint-orange",
+      "piers": "^Pylon [NS]|^(North Anchor|South Anchorage)$",
+      "cables": [{
+        "points": [[-122.47734, 37.8096, 58], [-122.477518, 37.810957, 76], [-122.477891, 37.814014, 225], [-122.479234, 37.825503, 225], [-122.4796, 37.828592, 76], [-122.47968, 37.8293, 62]],
+        "sag": 143, "spread": 27.4, "hangers": 15.24, "radius": 0.46
+      }]
+    },
+    {
+      "name": "Bay Bridge, west span",
+      "source": "Clearance 220 ft, towers 526 ft, spans 2,310 and 1,160 ft: mtc.ca.gov, Wikipedia. Tower places and the 67 m centre anchorage: OpenStreetMap. Heights between, sag and bracing are estimates.",
+      "roads": "^(Dwight D. Eisenhower Highway|Route 80)$",
+      "reach": 62,
+      "deck": [[-122.4058, 37.7756, null], [-122.40195, 37.77809, 12], [-122.40038, 37.77933], [-122.39709, 37.78181, 20], [-122.39564, 37.78296, 27, 25], [-122.39535, 37.78318], [-122.39185, 37.78546, 45, 37.5],
+        [-122.39073, 37.7862, 51, 43], [-122.38841, 37.78833, 61, 53], [-122.38582, 37.79075, 67, 59], [-122.38065, 37.79559, 75, 67], [-122.37786, 37.79819, 77, 69], [-122.37508, 37.80079, 75, 67], [-122.3699, 37.80562, 68, 60], [-122.3663, 37.80898, 62, 54]],
+      "depth": 1.5,
+      "paint": "paint-silver",
+      "towers": [{
+        "points": [[-122.38582, 37.79075], [-122.38065, 37.79559], [-122.37508, 37.80079], [-122.3699, 37.80562]],
+        "height": 160, "legs": [[-12.8, 0], [12.8, 0]], "leg": [3.6, 6.5], "base": [32, 13, 12], "brace": 1.1, "struts": [54, 86, 123, 158], "cross": [[14, 52], [88, 122], [124, 157]]
+      }],
+      "columns": [{"from": [-122.4036, 37.7770], "to": [-122.3930, 37.7847], "every": 38, "at": [-6, 6], "size": [2, 2]}, {"from": [-122.39073, 37.7862], "to": [-122.3885, 37.7882], "every": 60, "at": [-9, 9], "size": [4, 4]}],
+      "cables": [{
+        "points": [[-122.39073, 37.7862, 50], [-122.38841, 37.78833, 64], [-122.38582, 37.79075, 160], [-122.38065, 37.79559, 160], [-122.37786, 37.79819, 80], [-122.37508, 37.80079, 160], [-122.3699, 37.80562, 160], [-122.3673, 37.80807, 65]],
+        "sag": 78, "spread": 25.6, "hangers": 18.3, "radius": 0.36
+      }],
+      "truss": [{"from": [-122.39073, 37.7862], "to": [-122.3673, 37.80807], "panel": 9.1, "spread": 21.5}]
+    },
+    {
+      "name": "Bay Bridge, east span",
+      "source": "Tower 525 ft, clearance 191 ft, main span 385 m: Wikipedia. Tower place: OpenStreetMap. Heights between and cable shape are estimates.",
+      "roads": "^(Dwight D. Eisenhower Highway|Alexander Zuckermann Bay Bridge Trail)$",
+      "reach": 62,
+      "deck": [[-122.3651, 37.8101, 64, 62], [-122.36447, 37.81065, 63, 62], [-122.36273, 37.81239, 59.6], [-122.36156, 37.8134, 61.3], [-122.36021, 37.81429, 62.9], [-122.35882, 37.81509, 64], [-122.35742, 37.81589, 64], [-122.35603, 37.81668, 64], [-122.35462, 37.81748, 62.2], [-122.3531, 37.81817, 58.6], [-122.35147, 37.81868, 55.0], [-122.34978, 37.819, 51.5], [-122.34808, 37.81925, 48.0], [-122.34639, 37.8195, 44.5], [-122.3447, 37.81975, 41.0], [-122.34301, 37.81999, 37.5], [-122.34132, 37.82024, 34.0], [-122.33963, 37.82049, 30.5], [-122.33794, 37.82074, 27.0], [-122.33625, 37.82098, 23.5], [-122.33456, 37.82123, 20.0], [-122.33286, 37.82147, 16.5], [-122.33116, 37.82169, 13.0], [-122.32945, 37.82186, 9.5], [-122.32774, 37.82201, null]],
+      "depth": 5,
+      "paint": "paint-white",
+      "towers": [{"points": [[-122.35851, 37.81527]], "height": 160, "legs": [[-2.6, -2.3], [2.6, -2.3], [-2.6, 2.3], [2.6, 2.3]], "leg": [4.2, 3.6], "base": [20, 14, 8], "brace": 1, "struts": []}],
+      "columns": [{"from": [-122.3604, 37.81428], "to": [-122.36035, 37.8144], "every": 100, "at": [-20, 20], "size": [8, 5]}, {"from": [-122.35496, 37.81729], "to": [-122.3290, 37.82190], "every": 160, "at": [-19, 19], "size": [8, 5]}],
+      "cables": [{"points": [[-122.36025, 37.81432, 62, 33], [-122.35851, 37.81527, 159, 2], [-122.35496, 37.81729, 66, 33]], "sag": 30, "spread": 4, "rope": 33, "hangers": 10, "radius": 0.39}]
+    },
+    {
+      "name": "San Mateo-Hayward Bridge",
+      "source": "Clearance 135 ft, high-rise part 1.9 miles: mtc.ca.gov. Where it peaks, and the trestle's height, are estimates.",
+      "roads": "^San Mateo - Hayward Bridge",
+      "deck": [[-122.2632, 37.57294, null], [-122.2594, 37.5764, 18], [-122.2536, 37.5817, 47], [-122.2512, 37.5839, 47], [-122.2494, 37.58553], [-122.2455, 37.58886, 25], [-122.2439, 37.5900], [-122.2422, 37.59102], [-122.2400, 37.5917, 8], [-122.1572, 37.61636, 7], [-122.15574, 37.61679, null]],
+      "depth": 2.4,
+      "paint": "deckside",
+      "columns": [{"from": [-122.2620, 37.5740], "to": [-122.2405, 37.5916], "every": 64, "at": [-8, 8], "size": [5, 3]}, {"from": [-122.2403, 37.5916], "to": [-122.1570, 37.6164], "every": 27, "at": [-14, -6.5, 6.5, 14], "size": [1.2, 1.2]}]
+    },
+    {
+      "name": "Dumbarton Bridge",
+      "source": "Clearance 85 ft, channel span 340 ft: mtc.ca.gov. The slopes are estimates.",
+      "roads": "^(Dumbarton Bridge|San Francisco Bay Trail)$",
+      "deck": [[-122.13005, 37.49797, null], [-122.1266, 37.50043, 13], [-122.1204, 37.5046, 30], [-122.1184, 37.50597, 30], [-122.11717, 37.5068], [-122.11405, 37.50892, 15], [-122.11118, 37.51126], [-122.1096, 37.5128, 6], [-122.10839, 37.5141, null]],
+      "depth": 3.5,
+      "paint": "deckside",
+      "columns": [{"from": [-122.1292, 37.4986], "to": [-122.1092, 37.5132], "every": 45, "at": [-9, 9], "size": [5, 2.4]}]
+    },
+    {
+      "name": "Richmond-San Rafael Bridge",
+      "source": "Clearances 185 and 135 ft, towers 325 ft, spans 1,070 ft: mtc.ca.gov. Tower places: OpenStreetMap. Heights between, and the shorter eastern pair of towers (84 m), are estimates.",
+      "roads": "^Richmond-San Rafael Bridge",
+      "deck": [[-122.47777, 37.94256, null], [-122.4728, 37.9417, 9, 6.5], [-122.46841, 37.94072, 18, 10.5], [-122.4655, 37.93986], [-122.45835, 37.93768, 38, 30.5], [-122.4550, 37.9366], [-122.4520, 37.93595], [-122.4486, 37.93537, 62, 54.5], [-122.44653, 37.93523, 66, 58.5], [-122.44284, 37.93496, 66, 58.5], [-122.4362, 37.93452, 46, 38.5], [-122.4289, 37.93406, 51, 43.5], [-122.42522, 37.9338, 51, 43.5], [-122.4160, 37.9332, 26, 18.5], [-122.4088, 37.93268, 12, 8], [-122.4063, 37.9325], [-122.40533, 37.93242, null]],
+      "depth": 1.5,
+      "paint": "paint-silver",
+      "towers": [{"points": [[-122.44653, 37.93523], [-122.44284, 37.93496]], "height": 99, "legs": [[-9.5, 0], [9.5, 0]], "leg": [2.4, 4], "base": [27, 13, 5], "brace": 0.8, "struts": [54, 80, 98], "cross": [[7, 53], [80, 98]]},
+        {"points": [[-122.4289, 37.93406], [-122.42522, 37.9338]], "height": 84, "legs": [[-9.5, 0], [9.5, 0]], "leg": [2.4, 4], "base": [27, 13, 5], "brace": 0.8, "struts": [39, 65, 83], "cross": [[7, 38], [65, 83]]}],
+      "columns": [{"from": [-122.4777, 37.94252], "to": [-122.4058, 37.93245], "every": "footing", "at": [-7, 7], "size": [3, 3]}],
+      "cables": [{"points": [[-122.4486, 37.93538, 64], [-122.44653, 37.93523, 99], [-122.44284, 37.93496, 99], [-122.44077, 37.93481, 64]], "sag": 22, "spread": 19, "hangers": 13, "ropeRadius": 0.4, "radius": 0.7},
+        {"points": [[-122.43097, 37.93419, 51], [-122.4289, 37.93406, 84], [-122.42522, 37.9338, 84], [-122.42315, 37.93366, 49]], "sag": 22, "spread": 19, "hangers": 13, "ropeRadius": 0.4, "radius": 0.7}],
+      "truss": [{"from": [-122.4684, 37.94072], "to": [-122.4100, 37.93277], "panel": 9, "spread": 14.5}]
+    }
+  ],
+  "landmarks": [
+    ["^Transamerica Pyramid", "concrete", 0],
+    ["^Salesforce Tower", "glass", 0],
+    ["^Ferry Building", "stone", 0],
+    ["^San Francisco City Hall", "stone", 0],
+    ["^Sather Tower|^Campanile", "stone", 0],
+    ["^Coit Tower", "concrete", 0]
+  ]
+}

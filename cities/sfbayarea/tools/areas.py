@@ -1,13 +1,13 @@
-"""Write cities/sfbay/areas.geojson: San Francisco's neighborhoods and the other cities, clipped to the map.
+"""Write cities/sfbayarea/areas.geojson: San Francisco's neighborhoods and the other cities, clipped to the map.
 
-  CITY=sfbay PYTHONPATH=tools/bake .geo/venv-world/bin/python cities/sfbay/tools/areas.py
+  CITY=sfbayarea PYTHONPATH=tools/bake .geo/venv-world/bin/python cities/sfbayarea/tools/areas.py
 
 Sources: DataSF Analysis Neighborhoods (PDDL) and Census TIGERweb places (public domain)."""
 import json, os, requests, shapely
 from shapely.geometry import box, mapping, shape
 from geo import CITY_DIR, CITY_ID, E, N, S, W
 
-assert CITY_ID == 'sfbay', 'set CITY=sfbay'
+assert CITY_ID == 'sfbayarea', 'set CITY=sfbayarea'
 HOODS = 'https://data.sf.gov/resource/j2bu-swwd.geojson?$limit=100'
 PLACES = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Places_CouSub_ConCity_SubMCD/MapServer/4/query'
 

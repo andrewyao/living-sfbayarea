@@ -1,14 +1,13 @@
 {
   "v": 1,
-  "id": "sfbay",
+  "id": "sfbayarea",
   "name": "SF Bay Area",
-  "title": "Living SF Bay",
+  "title": "Living San Francisco Bay Area",
   "region": "San Francisco Bay Area",
   "description": "San Francisco, Oakland, Silicon Valley and the bay between them in miniature, running on live public data.",
   "tz": "America/Los_Angeles",
   "center": { "lat": 37.79, "lon": -122.35 },
   "bounds": { "south": 37.2, "west": -122.6001, "north": 37.9878, "east": -121.75 },
-  "air": { "lat": 37.7, "lon": -122.3, "nm": 40 },
   "airport": {
     "icao": "KSFO",
     "iata": "SFO",
@@ -120,8 +119,9 @@
   ],
   "text": {
     "picture": "San Francisco and the bay as a 3D miniature",
-    "about": "The San Francisco Bay Area in miniature, from Marin and Berkeley to San Jose. Aircraft and ships are drawn where they were last reported, and the sun and weather follow the real ones. Live transit is not connected yet; the BART lines are drawn from its published schedule.",
-    "welcome": "Planes and ships are live. ",
+    "about": "The San Francisco Bay Area in miniature, from Marin and Berkeley to San Jose. Ships are drawn where they were last reported, and the sun and weather follow the real ones. Live planes and transit are not connected; the BART lines are drawn from its published schedule.",
+    "omitLayers": ["air"],
+    "welcome": "The ships are live. ",
     "searchHint": "Try \"Golden Gate Bridge\", \"Stanford\", \"SFO\" or \"San Jose\".",
     "credits": [
       "Map: © ",
@@ -132,11 +132,7 @@
       ["DataSF", "https://data.sf.gov/"],
       " and US Census Bureau. BART lines: ",
       ["BART", "https://www.bart.gov/schedules/developers"],
-      ". Aircraft: ",
-      ["adsb.fi", "https://adsb.fi/"],
-      " (personal, non-commercial) with ",
-      ["adsb.lol", "https://adsb.lol/"],
-      " (ODbL) fallback. Ships: ",
+      ". Ships: ",
       ["Open Waters AIS", "https://openwaters.io/"],
       ". Weather: ",
       ["Open-Meteo", "https://open-meteo.com/"],
@@ -195,36 +191,5 @@
       ["South Bay", 20259, 32188, 40]
     ]
   },
-  "repo": "https://github.com/andrewyao/living-sfbayarea",
-  "mapOnly": {
-    "description": "San Francisco, Oakland, Silicon Valley and the bay between them as a 3D miniature you can fly around.",
-    "text": {
-      "about": "The San Francisco Bay Area in miniature, from Marin and Berkeley to San Jose. This is the map on its own: the sun follows the real one, but planes, ships and weather are not connected. The BART lines are drawn from its published schedule.",
-      "welcome": "The Bay Area in miniature, from Marin to San Jose. ",
-      "welcomeCoda": "{tap} a building or pick a place to start.",
-      "credits": [
-        "Map: © ",
-        [
-          "OpenStreetMap contributors",
-          "https://www.openstreetmap.org/copyright"
-        ],
-        " (ODbL) and ",
-        [
-          "Overture Maps Foundation",
-          "https://overturemaps.org/"
-        ],
-        ". Neighborhoods: ",
-        [
-          "DataSF",
-          "https://data.sf.gov/"
-        ],
-        " and US Census Bureau. BART lines: ",
-        [
-          "BART",
-          "https://www.bart.gov/schedules/developers"
-        ],
-        "."
-      ]
-    }
-  }
+  "repo": "https://github.com/andrewyao/living-sfbayarea"
 }
