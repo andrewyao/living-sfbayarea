@@ -1,90 +1,72 @@
-# Living DC
+# Living San Francisco Bay Area
 
-**Live at [https://dc.badatala.com](https://dc.badatala.com)**
+**Live at [andrewyao.app/living-sfbayarea](https://andrewyao.app/living-sfbayarea)**
 
-Not affiliated with or endorsed by WMATA or the District of Columbia. Not for navigation.
+San Francisco, Oakland, Silicon Valley and the bay between them in miniature, running on live public data.
 
-**A miniature of Washington, DC that runs on the real city's data.** Built on [Living Boston](https://github.com/RealMithrandir/living-boston) by Philip Anderson. Part of [Living World](https://world.pja.fyi).
+![San Francisco and the bay as a 3D miniature](cities/sfbayarea/static/media/poster.jpg)
 
-By [Ankit Badatala](https://github.com/asbadatala). This repository tracks the DC port; the upstream engine is merged from [RealMithrandir/living-boston](https://github.com/RealMithrandir/living-boston) via an `upstream` remote.
+An independent experiment. Not affiliated with or endorsed by any data provider. Not for navigation, safety or travel decisions.
 
-https://github.com/user-attachments/assets/df351490-0fdf-45ce-907e-e9026027ff2f
-
-*The in-app tour at 1.4x: the White House, Washington Monument, Jefferson Memorial and Pentagon, a real plane landing at Reagan National, a Metro train over the Potomac, the boats at the Wharf, a summer sunset and the turn to winter. Every vehicle in it is live data.*
-
-**Status:** running locally on a baked tile pack (OpenStreetMap, Overture, DC 3D buildings and USGS LiDAR) with live aircraft, boats, Metrorail, buses, bikeshare, traffic and weather. Live at https://dc.badatala.com
+**Status:** the map covers Marin and Berkeley to San Jose. The public site has live ships and weather. Live planes and transit are not connected; the BART lines are drawn from its published schedule.
 
 ## Run it
 
-Needs Node 22.12 or newer (20.19+ also works).
+Needs Node 22.12 or newer (20.19+ also works), plus [uv](https://docs.astral.sh/uv/) and `curl` to build the map.
 
 ```sh
-git clone https://github.com/asbadatala/living-dc && cd living-dc
+git clone https://github.com/andrewyao/living-sfbayarea && cd living-sfbayarea
 npm install
-tools/get-city.sh    # download the baked DC map (the pack pinned in cities/dc/tiles.env)
-npm run dev          # http://localhost:5173
+cp .env.example .env     # then set CITY=sfbayarea in .env
+npm run bake             # build the map tiles from public data
+npm run dev              # http://localhost:5173
 ```
 
-`tools/get-city.sh` downloads the tile pack from this repo's `city` release, checks it against the checksum in `cities/dc/tiles.env`, and installs it in `web/public/city`. To rebuild the pack yourself, see `npm run bake` below.
+Set `CITY=sfbayarea` before you bake or run anything: the code defaults to a different city without it.
+
+There is no ready-made tile pack to download, so the bake is required. It fetches OpenStreetMap, Overture Maps, elevation and BART schedule data, and writes the tiles to `web/public/city`. Without them the server starts but the map is empty.
+
+To run the map without live feeds, use `DISABLE_ADAPTERS=. npm run dev`.
 
 ### API keys (optional)
 
-The city runs with no keys at all. A few free keys turn on more of the map. Copy the template and fill in the ones you have:
-
-```sh
-cp .env.example .env
-```
+The local server runs with no keys. These free ones, set in `.env`, turn on more feeds:
 
 | Key | What it adds | Get one |
 |---|---|---|
-| `WMATA_API_KEY` | Metrorail trains and Metrobus | [developer.wmata.com](https://developer.wmata.com/) |
 | `TOMTOM_API_KEY` | Live traffic speeds on the roads | [developer.tomtom.com](https://developer.tomtom.com/) |
-| `NPS_API_KEY` | National Park Service events on the Mall | [nps.gov/subjects/developer](https://www.nps.gov/subjects/developer/get-started.htm) |
-| `CONGRESS_API_KEY` | Congressional hearings, pinned to the Hill buildings | [api.data.gov/signup](https://api.data.gov/signup/) (the same key as `NPS_API_KEY` works) |
-| `TICKETMASTER_API_KEY` | Concerts, games and shows at DC venues | [developer.ticketmaster.com](https://developer.ticketmaster.com/) |
+| `NPS_API_KEY` | Events at Bay Area national parks | [nps.gov/subjects/developer](https://www.nps.gov/subjects/developer/get-started.htm) |
+| `TICKETMASTER_API_KEY` | Concerts, games and shows | [developer.ticketmaster.com](https://developer.ticketmaster.com/) |
 
-`.env` is ignored by git; never commit it. Each server needs its own copy. Every source and the key it needs is listed in [`cities/dc/DATA_SOURCES.md`](cities/dc/DATA_SOURCES.md).
+`.env` is ignored by git; never commit it. The public site does not use these feeds.
 
-To run without any live feeds (just the map), start with `DISABLE_ADAPTERS=. npm run dev`.
-
-Without the tile pack the map is empty, but the server still starts. DC is the default city. Click **Tour** at the left of the toolbar for the guided flight in the video above. Boston is still in the tree:
-
-```sh
-CITY=boston npm run dev
-```
-
-## Washington DC plug-in
+## Where things are
 
 | Path | Purpose |
 |------|---------|
-| `cities/dc/city.json` | Centre (Washington Monument), bounds, airport, views, the Tour (`showcase`) |
-| `cities/dc/bake/` | Offline bake: shell, OSM landmarks, CC3D landmarks |
-| `cities/dc/bake/SCHEMA.md` | Frozen neutral landmark mesh contract |
-| `cities/dc/bake/landmarks.json` | Nine Mall landmarks: cut radii and source assignment |
-| `cities/dc/DATA_SOURCES.md` | Every data source behind the map, baked and live, with the keys they need |
-| `cities/dc/DATA_LICENSES.md` | Licence and credit for each source |
-| `DECISIONS.md` / `SPEC.md` | Product and licence decisions |
+| `cities/sfbayarea/city.json` | Centre, bounds, airports, views, place names and credits |
+| `cities/sfbayarea/bake.json` | Map sources, building styles, and the bridges with the source of each height |
+| `cities/sfbayarea/areas.geojson` | Neighborhood and city outlines |
+| `deploy/cloudflare/` | The Worker that serves live ships and weather |
+
+## Test and publish
 
 ```sh
-CITY=dc npm run bake    # the full bake; it normally runs on GitHub Actions (dc-bake workflow)
+CITY=sfbayarea npm test
+tools/deploy-map.sh build    # build the public site into out/map-only
+tools/deploy-map.sh          # build and publish to andrewyao.app/living-sfbayarea
 ```
 
-### Record the demo video
+Publishing needs access to the site's Cloudflare account.
 
-With the app running (`npm run dev`), in a second terminal:
+## Data credits
 
-```sh
-node tools/dev/tour-film.mjs            # demo/living-dc-tour-1.4x-1080p60.mp4, about 10 minutes
-node tools/dev/tour-film.mjs --readme   # also a copy under 10 MB for this README
-node tools/dev/tour-film.mjs --help     # every flag: --speed, --full, --readme-only, --out, --fps
-```
-
-The tour is the `showcase` section of `cities/dc/city.json`. Videos go in `demo/`, which git ignores.
+- **Map:** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL) and [Overture Maps Foundation](https://overturemaps.org/)
+- **Neighborhoods:** [DataSF](https://data.sf.gov/) and US Census Bureau
+- **BART lines:** [BART](https://www.bart.gov/schedules/developers)
+- **Ships:** [Open Waters AIS](https://openwaters.io/)
+- **Weather:** [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))
 
 ## Licence
 
-MIT — see [LICENSE](LICENSE) (Living Boston contributors and Ankit Badatala).
-
-## Living Boston
-
-The full Boston feature set, deployment guide, and architecture notes remain in this tree from upstream. See Philip's README sections under `docs/` and [boston.pja.fyi](https://boston.pja.fyi) for the reference city.
+MIT; see [LICENSE](LICENSE). Built on [Living Boston](https://github.com/RealMithrandir/living-boston) by Philip Anderson, through [Ankit Badatala's port](https://github.com/asbadatala/living-dc) of it.
