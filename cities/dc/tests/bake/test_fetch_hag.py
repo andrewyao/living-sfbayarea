@@ -1,23 +1,24 @@
 """fetch_hag.py follows STAC paging, keeps only the configured surveys, and pins the item list."""
-import importlib
 import os
-import subprocess
 import sys
+import types
 import unittest
 from pathlib import Path
-
-for _mod, _pkg in (("requests", "requests"), ("numpy", "numpy")):
-    try:
-        importlib.import_module(_mod)
-    except ImportError:
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", _pkg])
 
 TOOLS = Path(__file__).resolve().parents[4] / "tools" / "bake"
 if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))
 os.environ.setdefault("CITY", "dc")
 
-import fetch_hag  # noqa: E402
+# Every request here goes through the fake Session below, so a bare module is enough where requests is not installed.
+try:
+    import requests  # noqa: F401
+except ImportError:
+    sys.modules["requests"] = types.ModuleType("requests")
+    import fetch_hag  # noqa: E402
+    del sys.modules["requests"]
+else:
+    import fetch_hag  # noqa: E402
 
 
 class Page:
