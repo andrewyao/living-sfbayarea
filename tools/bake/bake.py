@@ -22,6 +22,7 @@ from multiprocessing import get_context
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from geo import *
 from blend import make_style, clear_of, seat, hag_window, canopy_peaks, without_near, roof_height
+from bridges import Bridges, Road
 
 GEO, OUT = sys.argv[1], sys.argv[2]
 # what only someone local knows, all optional: {"fresh": [names of dammed or fresh water], "dense": [area names], "landmarks": [[regex, style, tint]]}
@@ -29,7 +30,7 @@ BAKE = json.load(open(os.path.join(CITY_DIR, 'bake.json'), encoding='utf8')) if 
 ONLY = sys.argv[3] if len(sys.argv) > 3 else ''
 Q = 16.0
 for d in 'gfbmlt': os.makedirs(f'{OUT}/{d}', exist_ok=True)
-MAT = {k: i for i, k in enumerate(['land', 'park', 'wood', 'grass', 'pitch', 'cemetery', 'golf', 'beach', 'wetland', 'rock', 'residential', 'commercial', 'industrial', 'campus', 'railyard', 'construction', 'parking', 'plaza', 'aerodrome', 'apron', 'pier', 'seawall', 'track', 'playground', 'scrub', 'reserve', 'pool', 'sidewalk', 'footpath', 'service', 'street', 'avenue', 'highway', 'runway', 'taxiway', 'rail', 'breakwater', 'water', 'deckside', 'busway', 'concourse'])}
+MAT = {k: i for i, k in enumerate(['land', 'park', 'wood', 'grass', 'pitch', 'cemetery', 'golf', 'beach', 'wetland', 'rock', 'residential', 'commercial', 'industrial', 'campus', 'railyard', 'construction', 'parking', 'plaza', 'aerodrome', 'apron', 'pier', 'seawall', 'track', 'playground', 'scrub', 'reserve', 'pool', 'sidewalk', 'footpath', 'service', 'street', 'avenue', 'highway', 'runway', 'taxiway', 'rail', 'breakwater', 'water', 'deckside', 'busway', 'concourse', 'paint-orange', 'paint-silver', 'paint-white'])}
 t0 = time.time()
 def log(*a): print(f'[{time.time() - t0:6.1f}]', *a, flush=True)
 
@@ -150,12 +151,14 @@ def profile(g, br, cl=3):
     u = s / max(ll, 1e-6)
     arch = np.sin(u * math.pi) * min(3.8 if cl <= 2 else 2.2, max(0.8, ll * 0.04))
     return s, p, np.maximum(z + 0.6, z + arch)
+# bridges with given heights (bake.json "bridges"); every other bridge keeps the gentle arch
+BRIDGES = Bridges(BAKE.get('bridges', []), L, [Road(r[0], r[8], r[4], r[1] <= 6) for r in ROADS], fwd, height)
 PROF = {}
 for i, r in enumerate(ROADS):
-    if r[4]: PROF[('r', i)] = list(profile(r[0], True, r[1]))
+    if r[4] and i not in BRIDGES.decks: PROF[('r', i)] = list(profile(r[0], True, r[1]))
 for i, r in enumerate(RAILS):
     if r[2]: PROF[('t', i)] = list(profile(r[0], True, 2))
-log('bridges', sum(1 for k in PROF if k[0] == 'r'), sum(1 for k in PROF if k[0] == 't'))
+log('raised', len(BRIDGES.decks), 'decks', len(BRIDGES.supports), 'supports'); log('bridges', sum(1 for k in PROF if k[0] == 'r'), sum(1 for k in PROF if k[0] == 't'))
 
 # ------------------------------------------------------------------ mesh helpers
 class Mesh:
@@ -216,7 +219,7 @@ def densify(c, step):
     for k in range(len(d)):
         for j in range(1, n[k] + 1): out.append(c[k] + (c[k + 1] - c[k]) * (j / n[k]))
     return np.asarray(out)
-def ribbon(mesh, c, w, mat, z, info=0, cap=True, along0=0.0, skirt=0.0, skmat=None):
+def ribbon(mesh, c, w, mat, z, info=0, cap=True, along0=0.0, skirt=0.0, skmat=None, under=None):
     if len(c) < 2: return
     d = np.diff(c, axis=0); ln = np.hypot(d[:, 0], d[:, 1]); ok = ln > 0.02
     if not ok.all():
@@ -245,12 +248,38 @@ def ribbon(mesh, c, w, mat, z, info=0, cap=True, along0=0.0, skirt=0.0, skmat=No
             A = np.tile([skmat if skmat is not None else MAT['deckside'], 128, 0, 0], (2 * N, 1)); j = np.arange(N - 1) * 2
             I = np.column_stack([j, j + 1, j + 2, j + 1, j + 3, j + 2]) if sg > 0 else np.column_stack([j, j + 2, j + 1, j + 1, j + 2, j + 3]); mesh.add(V, A, I)
         V = np.empty((2 * N, 4)); V[0::2, :2] = l; V[1::2, :2] = r; V[0::2, 2] = V[1::2, 2] = z - skirt; V[:, 3] = 0
-        mesh.add(V, np.tile([MAT['deckside'], 128, 0, 0], (2 * N, 1)), np.column_stack([i, i + 3, i + 1, i, i + 2, i + 3]))
+        mesh.add(V, np.tile([MAT['deckside'] if under is None else under, 128, 0, 0], (2 * N, 1)), np.column_stack([i, i + 3, i + 1, i, i + 2, i + 3]))
 def clip_lines(g, bx):
     r = shapely.intersection(g, bx)
     for p in shapely.get_parts(r):
         if p.geom_type == 'LineString' and p.length > 0.1: yield p
         elif p.geom_type in ('MultiLineString', 'GeometryCollection'): yield from clip_lines(p, bx)
+def raised(bx, step, fine):
+    """The raised bridges inside a tile, cut at its edges: one road piece can be longer than a tile can hold."""
+    m = Mesh()
+    def along(line, s, z):
+        for p in clip_lines(line, bx):
+            c = densify(shapely.get_coordinates(p)[:, :2], step); s0 = float(line.project(shapely.Point(c[0]))); d = s0 + np.concatenate([[0], np.cumsum(np.hypot(*np.diff(c, axis=0).T))])
+            yield c, np.interp(d, s, z), s0
+    for k, d in BRIDGES.decks.items():
+        _, _, mat, w, _, _, one, nl, *_ = ROADS[k]; paint = MAT[d.paint]
+        for c, z, s0 in along(d.line, d.s, d.z): ribbon(m, c, w, mat, z, min(nl, 15) | (16 if one else 0), cap=False, along0=s0, skirt=d.depth, skmat=paint, under=paint)
+    x0, n0, x1, n1 = bx.bounds; inside = lambda x, n: x0 <= x < x1 and n0 <= n < n1
+    for s in BRIDGES.supports:
+        if not inside(*s.foot.centroid.coords[0]): continue
+        for lo, hi in ((s.low, s.top), (s.low, s.low)):  # the second is the underside
+            v, i = extrude(s.foot, lo, hi, 0); m.add(np.column_stack([v, np.zeros(len(v))]), np.tile([MAT[s.paint], 128, 0, 0], (len(v), 1)), i)
+    for cb in BRIDGES.beams:
+        if cb.fine and not fine: continue
+        for c, z, _ in along(cb.line, cb.s, cb.z):
+            e = np.gradient(c, axis=0); e /= np.hypot(*e.T)[:, None]; side = np.column_stack([-e[:, 1], e[:, 0]]) * cb.radius; N = len(c); V = np.zeros((4 * N, 4))
+            for j, (a, up) in enumerate(((1, 0), (0, 1), (-1, 0), (0, -1))): V[j::4, :2] = c + side * a; V[j::4, 2] = z + up * cb.radius
+            o = np.arange(N - 1) * 4; I = [np.column_stack([o + j, o + (j + 1) % 4, o + 4 + j, o + (j + 1) % 4, o + 4 + (j + 1) % 4, o + 4 + j]) for j in range(4)]
+            m.add(V, np.tile([MAT[cb.paint], 128, 0, 0], (4 * N, 1)), np.concatenate(I))
+    for x, n, lo, head_x, head_n, hi, r, paint in BRIDGES.hangers if fine else ():
+        if not inside(x, n): continue
+        m.add(np.array([[p + a * r, q + b * r, z, 0] for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)) for p, q, z in ((x, n, lo), (head_x, head_n, hi))]), np.tile([MAT[paint], 128, 0, 0], (8, 1)), [0, 1, 2, 1, 3, 2, 4, 5, 6, 5, 7, 6])
+    return m
 def land_water(bx, simp=0):
     oc = shapely.union_all([shapely.intersection(ocean_parts[k], bx) for k in oc_tree.query(bx, predicate='intersects')] or [Polygon()])
     wt, tid = [], []
@@ -281,8 +310,8 @@ def ground_tile(tx, ty):
     x0, n0 = tx * TILE, ty * TILE; bx = box(x0, n0, x0 + TILE, n0 + TILE)
     if not bx.intersects(LIMIT): return None
     land, oc, inl, wt, pr = land_water(bx)
-    hasland = not land.is_empty and land.area > 1 or pr.area > 1
-    if not hasland and inl.area < 1: return None
+    hasland = not land.is_empty and land.area > 1 or pr.area > 1; spanned = BRIDGES.touches(bx)
+    if not hasland and inl.area < 1 and not spanned: return None
     cells = grid_cells(x0, n0, TILE, 32); ct = STRtree(cells)
     base, ov_, st, wa = Mesh(), Mesh(), Mesh(), Mesh()
     drape(base, land, cells, ct, MAT['land'], height)
@@ -302,7 +331,7 @@ def ground_tile(tx, ty):
             if seen_land is not None and not q.is_empty: q = shapely.intersection(q, seen_land)
             drape(ov_, q, cells, ct, MAT[c], height, rnd=k % 256)
     rk = [k for k in rd_tree.query(bx.buffer(20), predicate='intersects')]
-    surf = sorted([k for k in rk if not ROADS[k][4]], key=lambda k: (-ROADS[k][1], k))
+    surf = sorted([k for k in rk if not ROADS[k][4] and k not in BRIDGES.decks], key=lambda k: (-ROADS[k][1], k))
     def pieces(k):
         g = ROADS[k][0]
         for p in clip_lines(g, bx.buffer(0.01)):
@@ -337,7 +366,7 @@ def ground_tile(tx, ty):
             sw_ = cl in (2, 3, 4, 5) and tag == 'r'
             ribbon(st, p, w + (2.4 if sw_ else 0.8), MAT['sidewalk'] if sw_ else MAT['deckside'], z - 0.06, cap=False, skirt=1.2 if cl < 6 else 0.5, skmat=MAT['deckside'] if cl < 6 else None)
             ribbon(st, p, w, mat, z + 0.05, info, cap=False)
-    S_ = {**secs('b', base, x0 + 500, n0 + 500), **secs('o', ov_, x0 + 500, n0 + 500), **secs('s', st, x0 + 500, n0 + 500), **secs('w', wa, x0 + 500, n0 + 500)}
+    S_ = {**secs('b', base, x0 + 500, n0 + 500), **secs('o', ov_, x0 + 500, n0 + 500), **secs('s', st, x0 + 500, n0 + 500), **secs('w', wa, x0 + 500, n0 + 500), **(secs('d', raised(bx, 8, True), x0 + 500, n0 + 500) if spanned else {})}
     if not S_: return None
     write(f'{OUT}/g/{tx}_{ty}.bin', {}, S_)
     return (tx, ty, base.n, ov_.n, st.n)
@@ -346,8 +375,8 @@ def far_tile(tx, ty):
     SZ = 4000; x0, n0 = tx * SZ, ty * SZ; bx = box(x0, n0, x0 + SZ, n0 + SZ)
     if not bx.intersects(LIMIT): return None
     bx = bx.intersection(LIMIT)
-    land, oc, inl, wt, pr = land_water(bx, 6)
-    if land.is_empty and inl.is_empty: return None
+    land, oc, inl, wt, pr = land_water(bx, 6); spanned = BRIDGES.touches(bx)
+    if land.is_empty and inl.is_empty and not spanned: return None
     cells = grid_cells(x0, n0, SZ, 32); ct = STRtree(cells); base, ov_, wa = Mesh(), Mesh(), Mesh()
     drape(base, land, cells, ct, MAT['land'], height); skirt_edges(base, land, bx, height, 7, MAT['seawall'])
     for q, k in wt:
@@ -362,7 +391,7 @@ def far_tile(tx, ty):
             g = AREAS[k][0].simplify(8); q = shapely.intersection(g if g.is_valid else g.buffer(0), bx); q = shapely.intersection(q, land); drape(ov_, q, cells, ct, MAT[c], height, rnd=k % 256)
     for k in sorted(rd_tree.query(bx, predicate='intersects'), key=lambda k: -ROADS[k][1]):
         g, cl, mat, w, br, ly, one, nl, _, link, _ = ROADS[k]
-        if cl > 4: continue
+        if cl > 4 or k in BRIDGES.decks: continue
         for p in clip_lines(g.simplify(4), bx):
             c = densify(shapely.get_coordinates(p)[:, :2], 125); z = height(c[:, 0], c[:, 1])
             if ('r', k) in PROF: s, pp, zz = PROF[('r', k)]; z = np.maximum(z, np.interp([shapely.line_locate_point(g, shapely.points(q)) for q in c], s, zz))
@@ -373,7 +402,7 @@ def far_tile(tx, ty):
     for k in rn_tree.query(bx, predicate='intersects'):
         g, kd, w = RUN[k]
         for p in clip_lines(g, bx): c = densify(shapely.get_coordinates(p)[:, :2], 125); ribbon(ov_, c, w, MAT[kd], height(c[:, 0], c[:, 1]), 0, cap=False)
-    S_ = {**secs('b', base, x0 + 2000, n0 + 2000), **secs('o', ov_, x0 + 2000, n0 + 2000), **secs('w', wa, x0 + 2000, n0 + 2000)}
+    S_ = {**secs('b', base, x0 + 2000, n0 + 2000), **secs('o', ov_, x0 + 2000, n0 + 2000), **secs('w', wa, x0 + 2000, n0 + 2000), **(secs('d', raised(bx, 32, False), x0 + 2000, n0 + 2000) if spanned else {})}
     if not S_: return None
     write(f'{OUT}/f/{tx}_{ty}.bin', {}, S_)
     return (tx, ty, base.n, ov_.n)
@@ -624,7 +653,7 @@ def building_tile(tx, ty):
         return roof_height(Hw[m], g.area) if m.any() else None
     for k in ks:
         hgt, fl, minh, rs, sub, cls, parts, name, _ = rows[k]; g = bg[k]; x, n = cent[k]
-        if BAREA[k] < 12: continue
+        if BAREA[k] < 12 or BRIDGES.replaces(g): continue
         bld_geoms.append(g)
         osm_nm, osm_ty, osm_h, osm_fl = osm_facts(g)
         nm = name or osm_nm or ''
@@ -741,7 +770,7 @@ def building_tile(tx, ty):
         tr = tr[np.random.default_rng((tx + 100) * 1000 + ty + 100).permutation(len(tr))]
     li = LIGHTS.get((tx, ty)); la = np.zeros((0, 4), 'i2')
     if li is not None and len(li):
-        z = height(li[:, 0], li[:, 1]); la = np.zeros((len(li), 4), 'i2')
+        z = BRIDGES.lift(li[:, 0], li[:, 1], height(li[:, 0], li[:, 1])); la = np.zeros((len(li), 4), 'i2')
         la[:, 0] = np.clip(np.round((li[:, 0] - ox) * Q), -32767, 32767)
         la[:, 1] = np.clip(np.round(z * Q), -32767, 32767)
         la[:, 2] = np.clip(np.round(-(li[:, 1] - on) * Q), -32767, 32767)
@@ -758,6 +787,8 @@ if __name__ == '__main__':
     jobs = []
     rng = [(tx, ty) for tx in range(TX0, TX1 + 1) for ty in range(TY0, TY1 + 1)]
     if ONLY == 'core': rng = [(x, y) for x, y in rng if -14 <= x <= 14 and -12 <= y <= 12]
+    # a trial of the bridges alone, to lay over a full bake
+    if ONLY == 'bridges': rng = [(x, y) for x, y in rng if BRIDGES.touches(box(x * TILE, y * TILE, (x + 1) * TILE, (y + 1) * TILE))]
     jobs += [('b', *t) for t in rng] + [('g', *t) for t in rng]
     fr = sorted({(math.floor(x / 4), math.floor(y / 4)) for x, y in rng}); jobs += [('f', *t) for t in fr]
     jobs.sort(key=lambda j: (abs(j[1]) + abs(j[2])) * (4 if j[0] == 'f' else 1))
