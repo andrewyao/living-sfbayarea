@@ -1,4 +1,4 @@
-import { LIVE, rooted } from './site.ts';
+import { rooted } from './site.ts';
 import { Tours } from './live/tours.ts';
 import { Future } from './live/future.ts';
 import { PastMaps } from './live/pastmaps.ts';
@@ -51,7 +51,7 @@ const OPENING = isPhone() ? CITY.view.openPhone ?? CITY.view.open : CITY.view.op
 // shareable camera in the URL hash
 const hash = /^#([-\d.]+),([-\d.]+),([\d.]+),([-\d.]+),([\d.]+)/.exec(location.hash); en.rig.snap(hash ? { x: +hash[1], z: +hash[2], dist: +hash[3], az: +hash[4], tilt: +hash[5] } : { ...OPENING, ...OPEN_FROM });
 try { await en.city.init((s) => prog(s === 'terrain' ? 'Raising the land' : s, 0.3)); } catch (e) { prog('The city files could not be loaded. Retrying shortly.', 0.06); setTimeout(() => location.reload(), 12000); throw e; }
-prog(LIVE ? 'Finding everyone' : 'Building the city', 0.5);
+prog('Finding everyone', 0.5);
 // airfield lighting from city.json runway thresholds; it comes on with the street lamps, and the river reflects it
 const field = airportLights(CITY.airport?.runways, (x, z) => en.city.height(x, z));
 if (field) { en.scene.add(field); en.onFrame.push(() => { field.visible = U.uLamps.value > 0.02; if (field.visible) en.city.lights.push(field); }); }
@@ -70,7 +70,7 @@ const app = new App(en, live, fleet, world, clock, { radar, drawHood, plain: (v)
 /** A city that names its neighborhoods uses those, framed on the baked coordinates, instead of the one area the tiles recorded. */
 app.hoods = (CITY.neighborhoods ?? []).length ? CITY.neighborhoods!.map(([n, x, y]) => { const half = 420; return { n, x, y, a: 700000, r: [[x - half, y - half], [x + half, y - half], [x + half, y + half], [x - half, y + half], [x - half, y - half]] }; }) : en.city.meta.hoods;
 app.labelsOn = () => labels.on; app.setLabels = (v) => { labels.on = v; try { localStorage.setItem('lb.labels', JSON.stringify(v)); } catch { /* ignore */ } };
-if (LIVE) fetch(rooted('/api/sources'), { priority: 'low' }).then((r) => r.json()).then((l) => app.setNames(l)).catch(() => {});
+fetch(rooted('/api/sources'), { priority: 'low' }).then((r) => r.json()).then((l) => app.setNames(l)).catch(() => {});
 /** Names for search and labels: a megabyte the first view does not need, so it follows the view, or a visitor who opens search sooner. */
 let names: Promise<void> | null = null;
 const loadNames = () => (names ??= fetch(rooted('/city/places.json?v=' + en.city.version)).then((r) => r.json()).then((d) => {
@@ -108,7 +108,7 @@ let skyT = 0; function sky(dt: number) {
   // representative traffic volume: typical curve by hour, pulled toward observed road speeds when a feed provides them
   const hr = hourIn(clock.now()), i = Math.floor(hr), base = TRAFFIC[i % 24] + (TRAFFIC[(i + 1) % 24] - TRAFFIC[i % 24]) * (hr - i), dow = new Date(clock.now()).getDay(); typical += (base * (dow === 0 || dow === 6 ? 0.78 : 1) - typical) * k; let obs = 0, n = 0; for (const e of live.entities.values()) if (e.kind === 'roadsegment' && typeof e.props.ratio === 'number') { obs += e.props.ratio as number; n++; } U.uTraffic.value = n > 5 ? typical * 0.5 + (1.15 - obs / n) * 0.6 : typical; U.uTrafficOn.value = layer('traffic').on ? 1 : 0; U.uXray.value += (fleet.xray - U.uXray.value) * (1 - Math.exp(-dt * 4)); weather.update(dt, w);
 }
-en.onFrame.push((dt, now) => { clock.tick(dt); sky(dt); fleet.update(now, dt, live.skew); world.update(dt); labels.update(); app.tick(now); if ((en.city.loadedOnce || (now > 6500 && en.city.stats().tiles >= 45)) && !boot.classList.contains('out')) openUp(7); else if (!boot.classList.contains('out')) prog(live.connected || !LIVE ? 'Building the city' : 'Finding everyone', 0.5 + 0.5 * Math.min(1, en.city.stats().tiles / 70)); if (now - skyT > 1500) { skyT = now; const p = en.rig.goal, n = `#${p.x.toFixed(0)},${p.z.toFixed(0)},${p.dist.toFixed(0)},${(((p.az % 360) + 360) % 360).toFixed(0)},${p.tilt.toFixed(0)}`; if (n !== location.hash && !app.ambient && boot.classList.contains('out')) history.replaceState(null, '', n); } });
+en.onFrame.push((dt, now) => { clock.tick(dt); sky(dt); fleet.update(now, dt, live.skew); world.update(dt); labels.update(); app.tick(now); if ((en.city.loadedOnce || (now > 6500 && en.city.stats().tiles >= 45)) && !boot.classList.contains('out')) openUp(7); else if (!boot.classList.contains('out')) prog(live.connected ? 'Building the city' : 'Finding everyone', 0.5 + 0.5 * Math.min(1, en.city.stats().tiles / 70)); if (now - skyT > 1500) { skyT = now; const p = en.rig.goal, n = `#${p.x.toFixed(0)},${p.z.toFixed(0)},${p.dist.toFixed(0)},${(((p.az % 360) + 360) % 360).toFixed(0)},${p.tilt.toFixed(0)}`; if (n !== location.hash && !app.ambient && boot.classList.contains('out')) history.replaceState(null, '', n); } });
 // Dismissing the loading screen and landing the opening view are one step. When tiles are slow, the 15 s
 // fallback used to drop the screen alone, leaving the camera at its pulled-back start and the welcome unshown.
 function openUp(flySeconds: number) {

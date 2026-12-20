@@ -1,14 +1,19 @@
-# The map-only Bay Area site: static files, no Worker script, so page views use none of the account's Worker requests.
+# The Bay Area site: static files, which are free to serve, and a small Worker that runs only for /api/ and addresses with no file.
+# Worker requests share the account's free allowance (100,000 a day) with andrewyao-app.
 # tools/deploy-map.sh builds the files and publishes them.
-name = "living-sfbay"
+name = "living-sfbayarea"
+main = "worker.ts"
 compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
 workers_dev = false
 preview_urls = false
 # These run before the andrewyao-app Worker, which owns the rest of andrewyao.app.
 routes = [
+  { pattern = "andrewyao.app/living-sfbayarea", zone_name = "andrewyao.app" },
+  { pattern = "andrewyao.app/living-sfbayarea/*", zone_name = "andrewyao.app" },
+  # earlier addresses, kept so old links redirect (see _redirects in tools/deploy-map.sh)
   { pattern = "andrewyao.app/live-sfbay", zone_name = "andrewyao.app" },
   { pattern = "andrewyao.app/live-sfbay/*", zone_name = "andrewyao.app" },
-  # the first address, kept so old links redirect (see _redirects in tools/deploy-map.sh)
   { pattern = "andrewyao.app/live-sf", zone_name = "andrewyao.app" },
   { pattern = "andrewyao.app/live-sf/*", zone_name = "andrewyao.app" },
 ]
