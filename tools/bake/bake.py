@@ -18,7 +18,7 @@ from shapely import STRtree
 from scipy import ndimage
 from rasterio.features import rasterize
 from rasterio.transform import Affine
-from multiprocessing import Pool
+from multiprocessing import get_context
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from geo import *
 from blend import make_style, clear_of, seat, hag_window, canopy_peaks, without_near, roof_height
@@ -762,8 +762,9 @@ if __name__ == '__main__':
     fr = sorted({(math.floor(x / 4), math.floor(y / 4)) for x, y in rng}); jobs += [('f', *t) for t in fr]
     jobs.sort(key=lambda j: (abs(j[1]) + abs(j[2])) * (4 if j[0] == 'f' else 1))
     man = {'g': [], 'f': [], 'b': [], 'm': [], 'l': [], 't': []}; far = collections.defaultdict(list); tot = collections.Counter()
-    ncpu = min(16, max(4, (os.cpu_count() or 8) - 1))
-    with Pool(ncpu) as p:
+    ncpu = int(os.environ.get('BAKE_JOBS') or min(16, max(4, (os.cpu_count() or 8) - 1)))
+    # forked workers share the loaded city; spawned ones (the default on a Mac) would each load their own copy
+    with get_context('fork').Pool(ncpu) as p:
         for c, (k, r) in enumerate(p.imap_unordered(run, jobs, chunksize=2)):
             if c % 500 == 0: log(c, '/', len(jobs), dict(tot))
             if r is None: continue

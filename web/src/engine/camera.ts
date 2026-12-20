@@ -12,6 +12,8 @@ const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
  * farther out, and that farther stop is the one limit.
  */
 export const MIN_DIST = 220;
+/** Where the search for the farthest zoom starts. The city's own frame must be the limit, so keep this past the largest city. */
+export const MAX_DIST = 160000;
 /** Touch pans this fraction of a mouse drag, so a long swipe stays in the neighbourhood. */
 export const TOUCH_PAN = 0.38;
 /** How far a lifted finger coasts. Touch used to multiply the last move by 7. */
@@ -49,7 +51,7 @@ function footprint(dist: number, tilt: number, az: number, aspect: number): { x:
 /** Farthest the lens may sit at this tilt before the frame runs off the city into the gray. */
 export function maxDist(tiltDeg: number, aspect: number, az = 0): number {
   const box = cityFrame(), w = box.maxX - box.minX, h = box.maxZ - box.minZ;
-  let lo = MIN_DIST, hi = 80000;
+  let lo = MIN_DIST, hi = MAX_DIST;
   for (let i = 0; i < 24; i++) {
     const mid = (lo + hi) / 2, ext = footprint(mid, tiltDeg, az, aspect);
     if (ext.x * 2 + EDGE * 2 < w && ext.z * 2 + EDGE * 2 < h) lo = mid; else hi = mid;

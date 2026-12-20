@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CITY } from '../shared/city.ts';
-import { MIN_DIST, TOUCH_FLING, TOUCH_PAN, cityFrame, containFocus, frameActivity, gestureStep, maxDist, onCity } from '../web/src/engine/camera.ts';
+import { MAX_DIST, MIN_DIST, TOUCH_FLING, TOUCH_PAN, cityFrame, containFocus, frameActivity, gestureStep, maxDist, onCity } from '../web/src/engine/camera.ts';
 
 describe('camera stays on the city', () => {
   it('shares one closest distance, the wheel stop, with snaps', () => {
@@ -11,10 +11,10 @@ describe('camera stays on the city', () => {
   it('will not zoom out into the gray', () => {
     const far = maxDist(42, 1.6, 0);
     expect(far).toBeGreaterThan(MIN_DIST);
-    expect(far).toBeLessThan(80_000);
+    expect(far).toBeLessThan(MAX_DIST);
     const pulled = containFocus(0, 0, 130_000, 26, 248, 1.6);
     expect(pulled.dist).toBeGreaterThan(MIN_DIST);
-    expect(pulled.dist).toBeLessThan(80_000);
+    expect(pulled.dist).toBeLessThan(MAX_DIST);
   });
 
   it('keeps the opening view, and pulls a drag back inside the city', () => {
@@ -38,7 +38,7 @@ describe('camera stays on the city', () => {
     const framed = containFocus(whole.x, whole.z, whole.dist, whole.tilt, whole.az ?? 0, 1.6);
     expect(framed.dist).toBeGreaterThanOrEqual(MIN_DIST);
     expect(framed.dist).toBeLessThanOrEqual(whole.dist);
-    expect(framed.dist).toBeLessThan(80_000);
+    expect(framed.dist).toBeLessThan(MAX_DIST);
   });
 
   it('frames an activity past the tiles above the city, and stays close when the target is on it', () => {
