@@ -39,13 +39,15 @@ def convert(f):
     write(f[:-3], h, s); return 1
 if __name__ == '__main__':
     import sys, glob, os, hashlib; from multiprocessing import Pool
+    from geo import CITY_DIR
     C = sys.argv[1]; fs = [f for k in 'gfbmlt' for f in glob.glob(f'{C}/{k}/*.gz')]
     with Pool() as p: print('converted', sum(p.imap_unordered(convert, fs, 32)), 'of', len(fs))
     m = json.load(open(C + '/meta.json')); raw = gzip.open(C + '/height.bin.gz').read()
     grid = height_grid(raw, m['gw'], m['gh'])
     if raw[:4] != b'LBH2': height(C + '/height.bin.gz', grid)
-    extra = []; m.pop('coarse', None)
-    if m['gw'] % 2 and m['gh'] % 2:  # every other point then ends on the same edges
+    extra = []; m.pop('coarse', None); conf = os.path.join(CITY_DIR, 'bake.json')
+    # only for a city that asks: one that seats landmarks on the terrain as tiles load (DC) needs the full grid first
+    if os.path.exists(conf) and json.load(open(conf, encoding='utf8')).get('coarseTerrain'):
         extra = [C + '/height-coarse.bin.gz']; height_coarse(extra[0], grid); m['coarse'] = {'gw': m['gw'] // 2 + 1, 'gh': m['gh'] // 2 + 1, 'cell': m['cell'] * 2}
     H = hashlib.sha256()
     for f in sorted(fs) + [C + '/height.bin.gz', *extra, C + '/shore.bin.gz', C + '/shapes.json', C + '/places.json']: H.update(open(f, 'rb').read())
