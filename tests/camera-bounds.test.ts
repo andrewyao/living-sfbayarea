@@ -32,6 +32,15 @@ describe('camera stays on the city', () => {
     expect(dragged.z).toBeLessThan(box.maxZ);
   });
 
+  it('lets the focus nearer the edge behind the lens than the edge ahead of it', () => {
+    const box = cityFrame(), dist = maxDist(30, 1.6, 0) / 2;
+    const south = box.maxZ - containFocus(0, 1e6, dist, 30, 0, 1.6).z, north = containFocus(0, -1e6, dist, 30, 0, 1.6).z - box.minZ;
+    expect(south).toBeGreaterThan(0);
+    expect(south).toBeLessThan(north * 0.8);
+    // facing the other way, the two swap
+    expect(box.maxZ - containFocus(0, 1e6, dist, 30, 180, 1.6).z).toBeCloseTo(north, 3);
+  });
+
   it('lets a saved whole-city view fill the frame without leaving it', () => {
     const whole = CITY.places?.find(([name]) => name === 'Whole city')?.[1];
     if (whole?.x == null || whole.z == null || whole.dist == null || whole.tilt == null) throw new Error('the city has no whole-city view');

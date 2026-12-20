@@ -30,8 +30,8 @@ export function cityFrame(): Frame {
   return { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
 }
 
-/** Ground distance from the focus to the far edge of the picture, and out to either side. */
-export function groundSpan(dist: number, tiltDeg: number, aspect: number): { along: number; side: number } {
+/** Ground distance from the focus to the far and near edges of the picture, the larger of the two, and out to either side. */
+export function groundSpan(dist: number, tiltDeg: number, aspect: number): { far: number; near: number; along: number; side: number } {
   const tilt = (clamp(tiltDeg, 12, 89) * Math.PI) / 180, vHalf = VFOV / 2;
   const hHalf = Math.atan(Math.tan(vHalf) * clamp(aspect, 0.6, 2.4));
   const H = Math.sin(tilt) * dist, back = Math.cos(tilt) * dist;
@@ -39,13 +39,20 @@ export function groundSpan(dist: number, tiltDeg: number, aspect: number): { alo
   const nearA = Math.min(tilt + vHalf, Math.PI / 2 - 0.04);
   const far = Math.max(0, H / Math.tan(farA) - back);
   const near = Math.max(0, back - H / Math.tan(Math.max(nearA, 0.25)));
-  return { along: Math.max(far, near), side: (H / Math.sin(tilt)) * Math.tan(hHalf) };
+  return { far, near, along: Math.max(far, near), side: (H / Math.sin(tilt)) * Math.tan(hHalf) };
 }
 
 function footprint(dist: number, tilt: number, az: number, aspect: number): { x: number; z: number } {
   const { along, side } = groundSpan(dist, tilt, aspect), a = (az * Math.PI) / 180;
   const lx = Math.sin(a), lz = -Math.cos(a);
   return { x: Math.abs(lx) * along + Math.abs(lz) * side, z: Math.abs(lz) * along + Math.abs(lx) * side };
+}
+
+/** Ground the picture covers past the focus on each side. A tilted lens sees much farther ahead than behind. */
+function reach(dist: number, tilt: number, az: number, aspect: number): { west: number; east: number; north: number; south: number } {
+  const { far, near, side } = groundSpan(dist, tilt, aspect), a = (az * Math.PI) / 180, lx = Math.sin(a), lz = -Math.cos(a);
+  const toward = (l: number) => (l > 0 ? l * far : -l * near), sx = Math.abs(lz) * side, sz = Math.abs(lx) * side;
+  return { west: toward(-lx) + sx, east: toward(lx) + sx, north: toward(-lz) + sz, south: toward(lz) + sz };
 }
 
 /** Farthest the lens may sit at this tilt before the frame runs off the city into the gray. */
@@ -87,8 +94,8 @@ export function frameActivity(x: number, z: number, from: Pose, aspect: number, 
 
 /** Pull a pose back onto the city. Distance cannot pass the shared minimum or the gray void. */
 export function containFocus(x: number, z: number, dist: number, tilt: number, az: number, aspect: number): { x: number; z: number; dist: number } {
-  const d = clamp(dist, MIN_DIST, maxDist(tilt, aspect, az)), box = cityFrame(), ext = footprint(d, tilt, az, aspect);
-  let minX = box.minX + ext.x + EDGE, maxX = box.maxX - ext.x - EDGE, minZ = box.minZ + ext.z + EDGE, maxZ = box.maxZ - ext.z - EDGE;
+  const d = clamp(dist, MIN_DIST, maxDist(tilt, aspect, az)), box = cityFrame(), see = reach(d, tilt, az, aspect);
+  let minX = box.minX + see.west + EDGE, maxX = box.maxX - see.east - EDGE, minZ = box.minZ + see.north + EDGE, maxZ = box.maxZ - see.south - EDGE;
   if (minX > maxX) { const c = (box.minX + box.maxX) / 2; minX = maxX = c; }
   if (minZ > maxZ) { const c = (box.minZ + box.maxZ) / 2; minZ = maxZ = c; }
   return { x: clamp(x, minX, maxX), z: clamp(z, minZ, maxZ), dist: d };
