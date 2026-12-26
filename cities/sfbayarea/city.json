@@ -119,8 +119,8 @@
   ],
   "text": {
     "picture": "San Francisco and the bay as a 3D miniature",
-    "about": "The San Francisco Bay Area in miniature, from Marin and Berkeley to San Jose. Ships, planes, bike-share docks, Muni vehicles and street closures are drawn from live reports. Trains are placed between stations from predicted arrivals and labelled Estimated. The sun and weather follow the real ones.",
-    "welcome": "The ships, planes, bike docks, Muni vehicles and closures are live. Train positions are estimated. ",
+    "about": "The San Francisco Bay Area in miniature, from Marin and Berkeley to San Jose. Ships, planes, bike-share docks and street closures are drawn from live reports. Trains are placed between stations from predicted arrivals and labelled Estimated. Muni vehicles and TomTom traffic appear when their keys are set. The sun and weather follow the real ones.",
+    "welcome": "The ships, planes, bike docks and closures are live. Train positions are estimated. ",
     "bikeshare": "Bay Wheels",
     "searchHint": "Try \"Golden Gate Bridge\", \"Stanford\", \"SFO\" or \"San Jose\".",
     "credits": [

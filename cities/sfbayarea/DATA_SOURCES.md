@@ -1,0 +1,63 @@
+# Data sources
+
+Generated 2026-12-26 15:16 UTC by `npm run registry` from the registry files and a running server. Do not edit by hand; edit the registry.
+
+**46 sources investigated.** 28 integrated with no credentials, 18 integrated but waiting for a key, 0 baked into the city, 0 verified but not integrated, 0 restricted by terms or access, 0 unavailable, 0 rejected. At generation time 27 adapters were healthy and 1 were failing.
+
+Classes: *live*, *near-real-time*, *scheduled*, *historical*, *static*, *simulated*. "Age" is how old the newest observation was when we last heard from the source. Full fields (endpoints, limits, licenses, caveats) are in the registry files and in the app under data sources.
+
+## Waiting for a key
+
+| Source | What it adds | To activate |
+|---|---|---|
+| Traffic flow vector tiles | Vector tiles: speed relative to free flow, closures | TOMTOM_API_KEY (free) |
+| Traffic incidents | JSON | TOMTOM_API_KEY |
+| Muni vehicle positions | GTFS-realtime vehicle positions | API_511_KEY from https://511.org/open-data |
+| Birds | JSON | EBIRD_API_KEY |
+| AIS Stream | AIS position and static messages over websocket | AISSTREAM_API_KEY (free at aisstream.io) |
+| AISHub data exchange | Latest vessel positions JSON | AISHUB_USERNAME (run and share an AIS receiver) |
+| Open Charge Map | JSON | OPENCHARGEMAP_API_KEY (free) |
+| Real-time traffic flow | JSON: speed, free flow, jam factor, shape | HERE_API_KEY |
+| Traffic incidents | JSON | HERE_API_KEY |
+| Amtrak live trains (Amtraker v3) | JSON train positions | set AMTRAKER_PERMISSION=1 after obtaining permission |
+| PurpleAir | JSON | PURPLEAIR_API_KEY |
+| OpenAQ | JSON | OPENAQ_API_KEY |
+| AirNow monitoring sites | JSON | AIRNOW_API_KEY |
+| Cloudflare Radar outages | JSON | CLOUDFLARE_RADAR_TOKEN |
+| National Park Service events | JSON | NPS_API_KEY |
+| Ticketmaster Discovery API v2 | JSON | TICKETMASTER_API_KEY |
+| SeatGeek API | JSON | SEATGEEK_CLIENT_ID |
+| PredictHQ events | JSON | PREDICTHQ_TOKEN |
+
+## Integrated (28)
+
+| Source | Provider | Class | State | Age | Response | License | Known limitations |
+|---|---|---|---|---|---|---|---|
+| [Sensor.Community](https://github.com/opendata-stuttgart/meta/wiki/EN-APIs) | Sensor.Community | live | ok | 44 s | 1.6 to 2.8 s | Open Database License (as commonly published by the provide… | Sparse here. The provider already rounds positions. |
+| [FAA NAS airport status](https://nasstatus.faa.gov/) | FAA ATCSCC | live | ok | 48 s | 46 ms | US government work | Coverage depends on FAA listing BOS. "Closed to" NOTAM restrictions are ignored. |
+| [FAA temporary flight restrictions](https://tfr.faa.gov/) | FAA | near-real-time | ok | 19 d | 0.47 s HTTP | US government work | No local TFR available to verify the polygon join end to end. |
+| [Live aircraft positions (adsb.fi, fallback adsb.lol)](https://github.com/adsbfi/opendata) | adsb.fi / adsb.lol | live | ok | 2 s | 277 ms | adsb.fi: personal, non-commercial use, must cite and link a… | PIA, LADD, military, government, police, medical and unowned rotorcraft are withheld. Private aircraft carry a salted id and no registratio… |
+| [Pilot reports (PIREP)](https://aviationweather.gov/data/api/) | NWS Aviation Weather Center | near-real-time | ok | 10 min | 0.4 s HTTP; reports 33 … | US government work | Only reports with turbulence, icing or wind shear are shown. |
+| [TSA typical checkpoint waits at BOS](https://www.tsa.gov/) | TSA | historical | ok | 5 d | 0.15-0.36 s HTTP, updat… | US government work | Statistical pattern, not a live queue. Undocumented JSON; the TSA APIs page returned 404. |
+| [District 4 lane closures](https://cwwp2.dot.ca.gov/documentation/lcs/lcs.htm) | Caltrans | near-real-time | ok | 6 min | 295 ms | Caltrans public data | Each occurrence is kept by its unique index because closureID repeats. Ended closures and those starting more than two days ahead are dropp… |
+| [Temporary street closures](https://data.sf.gov/d/8x25-yybr) | SFMTA / DataSF | near-real-time | ok | 31 h | 478 ms | Public domain | Covers closures permitted by SFMTA. Closures managed by Public Works or the police are not in this dataset. Shared Spaces closures are seve… |
+| [Earthquakes](https://earthquake.usgs.gov/fdsnws/event/1/) | USGS | live | ok | 4 min | 171 ms | US Government work, public domain | Small events can appear hours later, after review. |
+| [Tsunami messages](https://www.tsunami.gov/) | NOAA NTWC | live | ok | – | 0.21 s | US Government work, public domain | Event only when a warning, watch or advisory names this coast. That path has not been seen live. |
+| [IPAWS archived alerts](https://www.fema.gov/openfema-data-page/ipaws-archived-alerts-v1) | FEMA OpenFEMA | historical | ok | – | newest national record … | US Government public domain | Names and descriptions in alerts are discarded; cancellations, tests and weather skipped |
+| [Non-weather public alerts (AMBER, evacuation, hazmat, 911 outage)](https://www.weather.gov/documentation/services-web-api) | NOAA National Weather Service | live | ok | – | 276 ms | US Government public domain | Event type, area and times only: descriptions may name people. Weather alerts belong to the env domain. Populated path not seen live. |
+| [Alternative fuel stations: EV charging](https://developer.nlr.gov/docs/transportation/alt-fuel-stations-v1/nearest/) | U.S. DOE AFDC / National Laboratory of … | near-real-time | ok | 6 h | 1.7 s; records confirme… | U.S. government work, public domain; credit AFDC | Locations and equipment only, no live occupancy. |
+| [Internet outage signals](https://api.ioda.inetintel.cc.gatech.edu/v2/) | IODA, Georgia Tech | near-real-time | ok | 12 min | 0.23 to 7 s; signal 15 … | copyright Georgia Tech, data license unclear | Responses carry "All Rights Reserved" and no data license was found. The related software is licensed for academic use. Get permission befo… |
+| [Wildlife seen in the last 48 h](https://api.inaturalist.org/v2/docs/) | iNaturalist | near-real-time | ok | 7 h | 0.69 to 1.2 s | per observation, mostly CC BY-NC | People excluded by taxon. Positions rounded to 100 m, obscured ones to 0.1 degree and kept obscured. No observer names; photos only when CC… |
+| [Shortwave radio conditions](https://wspr.live/) | WSPR.live | live | ok | 3 min | 0.79 to 0.95 s | free, volunteer service (as commonly published by the provi… | Totals only, no callsigns. |
+| [Asteroid close approaches](https://ssd-api.jpl.nasa.gov/doc/cad.html) | NASA JPL CNEOS | scheduled | ok | 14 h | 0.36 to 0.64 s | US Government work, public domain | Sizes are a range inferred from brightness. |
+| [Kp, aurora, flares, solar wind](https://www.swpc.noaa.gov/products) | NOAA SWPC | live | ok | 11 min | 0.09 to 1.1 s | US Government work, public domain | Products now use objects instead of arrays of arrays; both shapes are handled. |
+| [Moon, planets, meteor showers, eclipses](https://www.imo.net/) | Computed (Meeus; JPL approximate elemen… | scheduled | ok | 0 s | – | own computation | Moon 0.02 degree, planets a few arcminutes; planet magnitudes rough. |
+| [Satellites overhead and ISS/Tiangong/Hubble passes](https://celestrak.org/NORAD/documentation/gp-data-formats.php) | CelesTrak + local SGP4 | live | ok | 0 s | 0.46 to 3.8 s | free, credit CelesTrak (as commonly published by the provid… | Basis is estimated. Near-Earth orbits only. Elements refreshed every 6 h (limit 1 per 2 h). Reboosts shift passes by seconds to minutes unt… |
+| [Bay Wheels GBFS](https://lyftbikes.com/system-data) | Lyft / Bay Wheels | live | ok | 66 s | 171 ms | Lyft Bike License Agreement; display with attribution; not … | Station-level counts only; no history frames; no floating-bike inventory. The system_information name is Lyft Bike. |
+| [Train positions from arrival predictions](https://www.bart.gov/schedules/developers/gtfs-realtime) | BART | live | ok | 0 s | 164 ms | BART developer license. Do not use the BART logo. This site… | Positions are calculated between stations and labelled Estimated. The public permalink currently redirects to the next schedule, so the ada… |
+| [ODIN real-time outages (county)](https://odin.ornl.gov/) | Oak Ridge National Laboratory / US DOE | near-real-time | error | – | 347 ms | No licence stated; public US DOE programme | County level. National Grid is the only utility reporting in eastern Massachusetts: no Eversource, so Boston proper is not covered. Happy p… |
+| Curated venues | Each city's venue list | static | ok | – | – | © OpenStreetMap contributors (ODbL) for coordinates; capaci… | A curated list, not every venue. A listing whose own coordinates are more than 2 km from a venue it names keeps its own. |
+| [Open Waters AIS](https://openwaters.io/api/ais/) | Open Waters | live | ok | 5 s | 740 ms | Free personal use, beta, no SLA. Volunteer-receiver data CC… | Depends on volunteer receivers near the harbor; one station supplies most positions. Aids to navigation and base stations are dropped. Boat… |
+| [Airport weather stations](https://aviationweather.gov/data/api/) | FAA/NWS via aviationweather.gov | live | ok | 13 min | 0.45 s | US Government work, public domain | Ceiling stands in for a ceilometer feed; Logan's lidar/ceilometer raw data is not public. |
+| [Current weather at the city's centre](https://open-meteo.com/en/docs) | Open-Meteo | near-real-time | ok | 11 min | – | CC BY 4.0, non-commercial free tier | A weather model, not a station: readings are marked estimated. A city with its own weather service replaces this feed with one of the same … |
+| [Lightning strike density](https://nowcoast.noaa.gov/) | NOAA nowCOAST / OPC | near-real-time | ok | 15 min | 118 ms | US Government work, public domain | 8 km, 15 min density derived from NLDN and GLD360; metadata states it is appropriate for public distribution. The renderer smooths color ou… |
