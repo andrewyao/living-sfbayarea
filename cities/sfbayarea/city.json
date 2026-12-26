@@ -149,6 +149,10 @@
     "standing": "An independent experiment. Not affiliated with or endorsed by any data provider. Not for navigation, safety or travel decisions."
   },
   "sea": [37.4, -122.75, 38.0, -121.95],
+  "traffic": { "areas": [
+    { "bounds": { "south": 37.768, "west": -122.418, "north": 37.795, "east": -122.385 }, "zoom": 14 },
+    { "bounds": { "south": 37.70, "west": -122.52, "north": 37.835, "east": -122.355 }, "zoom": 11 }
+  ] },
   "airports": [
     {
       "icao": "KOAK",

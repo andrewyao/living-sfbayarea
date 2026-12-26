@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { CITY, historyExcluded } from '../../../shared/city.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { CITY, check, historyExcluded } from '../../../shared/city.ts';
+import { ROOT } from '../../../server/src/core/load.ts';
 import { LAYERS } from '../../../web/src/live/layers.ts';
 import { docks } from '../adapters/transit/bay-wheels.ts';
+import { keepFlowLine, tilesFor } from '../../../server/src/adapters/roads/traffic.ts';
 
 describe('planes', () => {
   it('offers the Aircraft layer for this city', () => {
@@ -38,4 +42,27 @@ describe('bikes', () => {
     expect(historyExcluded('bay-wheels')).toBe(true);
   });
 });
+
+describe('traffic', () => {
+  const soma = { south: 37.768, west: -122.418, north: 37.795, east: -122.385 };
+  const sf = { south: 37.70, west: -122.52, north: 37.835, east: -122.355 };
+  const areas = [{ bounds: soma, zoom: 14 }, { bounds: sf, zoom: 11 }];
+  it('counts 36 tiles by default, 4 for San Francisco at zoom 11, and 9 for SoMa at zoom 14', () => {
+    expect(tilesFor(11).length).toBe(36);
+    expect(tilesFor(11, sf).length).toBe(4);
+    expect(tilesFor(14, soma).length).toBe(9);
+  });
+  it('does not draw a SoMa line twice', () => {
+    expect(keepFlowLine(37.78, -122.40, areas, 0)).toBe(true);
+    expect(keepFlowLine(37.78, -122.40, areas, 1)).toBe(false);
+    expect(keepFlowLine(37.76, -122.45, areas, 1)).toBe(true);
+  });
+  it('refuses a bad traffic setting', () => {
+    const raw = JSON.parse(readFileSync(join(ROOT, 'cities/sfbayarea/city.json'), 'utf8'));
+    expect(() => check({ ...raw, traffic: { areas: [{ bounds: { south: 38, west: -122, north: 37, east: -121 }, zoom: 11 }] } }, 'sfbayarea')).toThrow(/traffic/);
+    expect(() => check({ ...raw, traffic: { areas: [{ bounds: soma, zoom: 11.5 }] } }, 'sfbayarea')).toThrow(/zoom/);
+    expect(() => check({ ...raw, traffic: { areas: [] } }, 'sfbayarea')).toThrow(/traffic/);
+  });
+});
+
 
