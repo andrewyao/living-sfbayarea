@@ -44,5 +44,29 @@
     "limitations": "Needs API_511_KEY. The last poll is cached so a restart within 90 seconds does not spend another request. Positions older than 10 minutes are dropped.",
     "adapter": "muni",
     "activation": "API_511_KEY from https://511.org/open-data"
+  },
+  {
+    "id": "bart",
+    "name": "Train positions from arrival predictions",
+    "provider": "BART",
+    "category": "transit",
+    "docs": "https://www.bart.gov/schedules/developers/gtfs-realtime",
+    "endpoint": "https://api.bart.gov/gtfsrt/tripupdate.aspx",
+    "dataType": "GTFS-realtime trip updates, placed on the published schedule",
+    "coverage": "BART trains whose trip id is in the schedule covering today",
+    "auth": "none",
+    "pricing": "free",
+    "rateLimit": "polite; every 30 seconds",
+    "updateFrequency": "seconds",
+    "observedLatency": null,
+    "license": "BART developer license. Do not use the BART logo. This site is not endorsed by BART.",
+    "class": "live",
+    "status": "integrated",
+    "tested": {
+      "at": "2026-12-26",
+      "result": "Live trip updates were protobuf. 68 trips; platform stop ids such as A10-2 matched stop_id. The permalink redirected to the January 2027 zip, whose trip ids did not match. The dated zip for 2026-08-10 through 2027-01-08 did match. Probe placed 35 trains as Estimated and skipped trips not yet departed or absent from the schedule."
+    },
+    "limitations": "Positions are calculated between stations and labelled Estimated. The public permalink currently redirects to the next schedule, so the adapter reads the dated zip that covers today. Trip ids missing from that file are skipped. Live stop ids are platforms and match stop_id. A train that has not left its first station is omitted until it is within two minutes of that departure.",
+    "adapter": "bart"
   }
 ]

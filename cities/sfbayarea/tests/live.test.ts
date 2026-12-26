@@ -6,6 +6,8 @@ import { ROOT } from '../../../server/src/core/load.ts';
 import { LAYERS } from '../../../web/src/live/layers.ts';
 import { docks } from '../adapters/transit/bay-wheels.ts';
 import muni, { muniEntities, muniRouteId } from '../adapters/transit/muni.ts';
+import { legOf, scheduleHref } from '../adapters/transit/_bart.ts';
+import { localTime } from '../../../server/src/core/adapter.ts';
 import { keepFlowLine, tilesFor } from '../../../server/src/adapters/roads/traffic.ts';
 import type { AdapterContext } from '../../../server/src/core/adapter.ts';
 
@@ -141,6 +143,36 @@ describe('muni', () => {
     await muni.poll!(ctx).catch((err: Error) => {
       expect(err.message).not.toContain(secret);
     });
+  });
+});
+
+describe('bart', () => {
+  const midnight = localTime('2026-12-26 00:00:00')!;
+  const plan = [
+    { stop: 'A', arr: 3600, dep: 3600 },
+    { stop: 'B', arr: 4200, dep: 4260 },
+    { stop: 'C', arr: 4800, dep: 4800 },
+  ];
+  it('places a train half way, just before arrival, and not before it has left', () => {
+    const half = legOf(plan, [{ stop: 'B', t: midnight + 4200_000 }], midnight + 3900_000, midnight);
+    expect(half).toMatchObject({ from: 'A', to: 'B', u: 0.5 });
+    const near = legOf(plan, [{ stop: 'B', t: midnight + 4200_000 }], midnight + 4140_000, midnight);
+    expect(near?.u).toBeCloseTo(0.9, 5);
+    expect(legOf(plan, [{ stop: 'A', t: midnight + 3600_000 }], midnight + 3300_000, midnight)).toBeUndefined();
+  });
+  it('leaves an unknown station unplaced and uses the previous midnight after midnight', () => {
+    expect(legOf(plan, [{ stop: 'Z', t: midnight + 4200_000 }], midnight + 3900_000, midnight)).toBeUndefined();
+    const late = [{ stop: 'A', arr: 25 * 3600 + 600, dep: 25 * 3600 + 600 }, { stop: 'B', arr: 25 * 3600 + 1200, dep: 25 * 3600 + 1200 }];
+    const prev = localTime('2026-12-25 00:00:00')!;
+    const now = localTime('2026-12-26 01:15:00')!;
+    const leg = legOf(late, [{ stop: 'B', t: localTime('2026-12-26 01:20:00')! }], now, prev);
+    expect(leg).toMatchObject({ from: 'A', to: 'B' });
+    expect(leg!.u).toBeGreaterThan(0);
+    expect(leg!.u).toBeLessThan(1);
+  });
+  it('chooses the dated schedule that covers today', () => {
+    const html = '<a href="/dev/schedules/google_transit.zip">latest</a><a href="/sites/default/files/2026-12/google_transit_20260810-20270108_v06.zip">now</a><a href="/sites/default/files/2026-12/google_transit_20270111-20270806_v01.zip">next</a>';
+    expect(scheduleHref(html, '20261226')).toBe('https://www.bart.gov/sites/default/files/2026-12/google_transit_20260810-20270108_v06.zip');
   });
 });
 

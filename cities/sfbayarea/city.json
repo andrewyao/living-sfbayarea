@@ -119,8 +119,8 @@
   ],
   "text": {
     "picture": "San Francisco and the bay as a 3D miniature",
-    "about": "The San Francisco Bay Area in miniature, from Marin and Berkeley to San Jose. Ships, planes, bike-share docks and Muni vehicles are drawn where they were last reported, and the sun and weather follow the real ones. BART lines are drawn from its published schedule; live BART positions are not connected yet.",
-    "welcome": "The ships, planes, bike docks and Muni vehicles are live. ",
+    "about": "The San Francisco Bay Area in miniature, from Marin and Berkeley to San Jose. Ships, planes, bike-share docks and Muni vehicles are drawn where they were last reported. Trains are placed between stations from predicted arrivals and labelled Estimated. The sun and weather follow the real ones.",
+    "welcome": "The ships, planes, bike docks and Muni vehicles are live. Train positions are estimated. ",
     "bikeshare": "Bay Wheels",
     "searchHint": "Try \"Golden Gate Bridge\", \"Stanford\", \"SFO\" or \"San Jose\".",
     "credits": [
@@ -132,7 +132,7 @@
       ["DataSF", "https://data.sf.gov/"],
       " and US Census Bureau. BART lines: ",
       ["BART", "https://www.bart.gov/schedules/developers"],
-      ". Aircraft: ",
+      " arrival predictions. Train positions are calculated and are not an official BART product. Aircraft: ",
       ["adsb.fi", "https://adsb.fi/"],
       " (personal, non-commercial) with ",
       ["adsb.lol", "https://adsb.lol/"],
