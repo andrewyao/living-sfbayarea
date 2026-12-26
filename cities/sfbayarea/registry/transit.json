@@ -1,0 +1,26 @@
+[
+  {
+    "id": "bay-wheels",
+    "name": "Bay Wheels GBFS",
+    "provider": "Lyft / Bay Wheels",
+    "category": "transit",
+    "docs": "https://lyftbikes.com/system-data",
+    "endpoint": "https://gbfs.lyft.com/gbfs/2.3/bay/en/station_status.json",
+    "dataType": "GBFS 2.3",
+    "coverage": "Bay Wheels stations inside the map, including San Francisco, Oakland, Berkeley, Emeryville and San Jose",
+    "auth": "none",
+    "pricing": "free",
+    "rateLimit": "feed ttl 60 s",
+    "updateFrequency": "~1 min",
+    "observedLatency": null,
+    "license": "Lyft Bike License Agreement; display with attribution; not redistributed as a standalone dataset; excluded from replay history",
+    "class": "live",
+    "status": "integrated",
+    "tested": {
+      "at": "2026-12-26",
+      "result": "station_information and station_status returned GBFS 2.3 with 660 stations. is_renting and is_returning are 0/1. A SoMa sample included Folsom St at 3rd St."
+    },
+    "limitations": "Station-level counts only; no history frames; no floating-bike inventory. The system_information name is Lyft Bike.",
+    "adapter": "bay-wheels"
+  }
+]

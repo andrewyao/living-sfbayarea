@@ -119,8 +119,9 @@
   ],
   "text": {
     "picture": "San Francisco and the bay as a 3D miniature",
-    "about": "The San Francisco Bay Area in miniature, from Marin and Berkeley to San Jose. Ships and planes are drawn where they were last reported, and the sun and weather follow the real ones. Live transit is not connected yet; the BART lines are drawn from its published schedule.",
-    "welcome": "The ships and planes are live. ",
+    "about": "The San Francisco Bay Area in miniature, from Marin and Berkeley to San Jose. Ships, planes and bike-share docks are drawn where they were last reported, and the sun and weather follow the real ones. Live transit is not connected yet; the BART lines are drawn from its published schedule.",
+    "welcome": "The ships, planes and bike docks are live. ",
+    "bikeshare": "Bay Wheels",
     "searchHint": "Try \"Golden Gate Bridge\", \"Stanford\", \"SFO\" or \"San Jose\".",
     "credits": [
       "Map: © ",
@@ -135,7 +136,9 @@
       ["adsb.fi", "https://adsb.fi/"],
       " (personal, non-commercial) with ",
       ["adsb.lol", "https://adsb.lol/"],
-      " (ODbL) fallback. Ships: ",
+      " (ODbL) fallback. Bike share: ",
+      ["Bay Wheels / Lyft GBFS", "https://gbfs.lyft.com/gbfs/2.3/bay/gbfs.json"],
+      ". Ships: ",
       ["Open Waters AIS", "https://openwaters.io/"],
       ". Weather: ",
       ["Open-Meteo", "https://open-meteo.com/"],
@@ -194,5 +197,6 @@
       ["South Bay", 20259, 32188, 40]
     ]
   },
-  "repo": "https://github.com/andrewyao/living-sfbayarea"
+  "repo": "https://github.com/andrewyao/living-sfbayarea",
+  "noHistory": ["bay-wheels"]
 }
