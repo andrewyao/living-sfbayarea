@@ -119,8 +119,8 @@
   ],
   "text": {
     "picture": "San Francisco and the bay as a 3D miniature",
-    "about": "The San Francisco Bay Area in miniature, from Marin and Berkeley to San Jose. Ships, planes, bike-share docks and Muni vehicles are drawn where they were last reported. Trains are placed between stations from predicted arrivals and labelled Estimated. The sun and weather follow the real ones.",
-    "welcome": "The ships, planes, bike docks and Muni vehicles are live. Train positions are estimated. ",
+    "about": "The San Francisco Bay Area in miniature, from Marin and Berkeley to San Jose. Ships, planes, bike-share docks, Muni vehicles and street closures are drawn from live reports. Trains are placed between stations from predicted arrivals and labelled Estimated. The sun and weather follow the real ones.",
+    "welcome": "The ships, planes, bike docks, Muni vehicles and closures are live. Train positions are estimated. ",
     "bikeshare": "Bay Wheels",
     "searchHint": "Try \"Golden Gate Bridge\", \"Stanford\", \"SFO\" or \"San Jose\".",
     "credits": [
@@ -142,7 +142,11 @@
       ["SFMTA", "https://www.sfmta.com/"],
       " schedules and ",
       ["511.org", "https://511.org/open-data/transit"],
-      " vehicle positions. Data from SFMTA is provided as-is; this site is not affiliated with SFMTA. Ships: ",
+      " vehicle positions. Data from SFMTA is provided as-is; this site is not affiliated with SFMTA. Street closures: ",
+      ["DataSF", "https://data.sf.gov/d/8x25-yybr"],
+      " and ",
+      ["Caltrans", "https://cwwp2.dot.ca.gov/"],
+      ". Ships: ",
       ["Open Waters AIS", "https://openwaters.io/"],
       ". Weather: ",
       ["Open-Meteo", "https://open-meteo.com/"],

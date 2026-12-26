@@ -7,6 +7,8 @@ import { LAYERS } from '../../../web/src/live/layers.ts';
 import { docks } from '../adapters/transit/bay-wheels.ts';
 import muni, { muniEntities, muniRouteId } from '../adapters/transit/muni.ts';
 import { legOf, scheduleHref } from '../adapters/transit/_bart.ts';
+import { caltransEvents } from '../adapters/roads/caltrans-lcs.ts';
+import { streetClosures } from '../adapters/roads/sf-street-closures.ts';
 import { localTime } from '../../../server/src/core/adapter.ts';
 import { keepFlowLine, tilesFor } from '../../../server/src/adapters/roads/traffic.ts';
 import type { AdapterContext } from '../../../server/src/core/adapter.ts';
@@ -173,6 +175,63 @@ describe('bart', () => {
   it('chooses the dated schedule that covers today', () => {
     const html = '<a href="/dev/schedules/google_transit.zip">latest</a><a href="/sites/default/files/2026-12/google_transit_20260810-20270108_v06.zip">now</a><a href="/sites/default/files/2026-12/google_transit_20270111-20270806_v01.zip">next</a>';
     expect(scheduleHref(html, '20261226')).toBe('https://www.bart.gov/sites/default/files/2026-12/google_transit_20260810-20270108_v06.zip');
+  });
+});
+
+describe('closures', () => {
+  const now = localTime('2026-12-26 12:00:00')!;
+  const lcs = (index: string, start: string, end: string, type = 'Lane') => ({
+    lcs: {
+      index,
+      recordTimestamp: { recordDate: '2026-12-26', recordTime: '07:00:00', recordEpoch: String(Math.floor(now / 1000)) },
+      location: { begin: { beginLatitude: '37.78', beginLongitude: '-122.40', beginRoute: 'I-80', beginLocationName: 'Fifth St' } },
+      closure: {
+        closureID: 'C80',
+        typeOfClosure: type,
+        typeOfWork: 'Paving',
+        closureTimestamp: {
+          closureStartDate: start.slice(0, 10), closureStartTime: start.slice(11),
+          closureEndDate: end.slice(0, 10), closureEndTime: end.slice(11),
+          closureStartEpoch: String(Math.floor(localTime(start)! / 1000)),
+          closureEndEpoch: String(Math.floor(localTime(end)! / 1000)),
+          isClosureEndIndefinite: 'false',
+        },
+      },
+    },
+  });
+  it('keeps active and upcoming Caltrans closures and drops ended and far-future ones', () => {
+    const body = { data: [
+      lcs('ended', '2026-12-26 08:00:00', '2026-12-26 10:00:00'),
+      lcs('active', '2026-12-26 08:00:00', '2026-12-26 18:00:00', 'Full'),
+      lcs('soon', '2026-12-27 08:00:00', '2026-12-27 12:00:00'),
+      lcs('later', '2026-12-30 08:00:00', '2026-12-30 12:00:00'),
+      lcs('active-2', '2026-12-26 09:00:00', '2026-12-26 17:00:00'),
+    ] };
+    const out = caltransEvents(body, now);
+    expect(out.map((e) => e.id)).toEqual(['caltrans-lcs:active', 'caltrans-lcs:soon', 'caltrans-lcs:active-2']);
+    expect(out[0]).toMatchObject({ kind: 'road-closure', severity: 2, basis: 'observed' });
+    expect(out[1].basis).toBe('scheduled');
+  });
+  it('keeps active, upcoming and shared-space street closures, swaps lon/lat, and drops the rest', () => {
+    const row = (id: string, start: string, end: string, extra: Record<string, unknown> = {}) => ({
+      objectid: id, status: 'Permitted', type: 'Special Event', street: 'FOLSOM ST', from_st: '7TH ST', to_st: '8TH ST',
+      case_name: 'Fixture', veh_imp: 'all-lanes-closed', start_dt: start, end_dt: end,
+      shape: { type: 'LineString', coordinates: [[-122.401, 37.778], [-122.402, 37.779]] },
+      ...extra,
+    });
+    const out = streetClosures([
+      row('ended', '2026-12-26T08:00:00.000', '2026-12-26T10:00:00.000'),
+      row('active', '2026-12-26T08:00:00.000', '2026-12-26T18:00:00.000'),
+      row('soon', '2026-12-27T08:00:00.000', '2026-12-27T12:00:00.000'),
+      row('later', '2026-12-30T08:00:00.000', '2026-12-30T12:00:00.000'),
+      row('shared', '2026-12-01T08:00:00.000', '2027-03-01T18:00:00.000', { type: 'Roadway Shared Spaces' }),
+      row('review', '2026-12-26T08:00:00.000', '2026-12-26T18:00:00.000', { status: 'Application In Review' }),
+    ], now);
+    expect(out.map((e) => e.id)).toEqual(['sf-street-closures:active', 'sf-street-closures:soon', 'sf-street-closures:shared']);
+    expect(out[0].props.path).toEqual([[37.778, -122.401], [37.779, -122.402]]);
+    expect(out[0].title).toBe('Folsom St closed, 7th St to 8th St');
+    expect(out[1].basis).toBe('scheduled');
+    expect(out[2].severity).toBe(0);
   });
 });
 

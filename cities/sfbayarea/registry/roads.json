@@ -42,5 +42,53 @@
     "limitations": "Needs TOMTOM_API_KEY. Polled every 20 minutes to stay inside the free allowance.",
     "adapter": "tomtom-incidents",
     "activation": "TOMTOM_API_KEY"
+  },
+  {
+    "id": "caltrans-lcs",
+    "name": "District 4 lane closures",
+    "provider": "Caltrans",
+    "category": "closures",
+    "docs": "https://cwwp2.dot.ca.gov/documentation/lcs/lcs.htm",
+    "endpoint": "https://cwwp2.dot.ca.gov/data/d4/lcs/lcsStatusD04.json",
+    "dataType": "JSON lane closure system",
+    "coverage": "District 4 freeways and ramps inside the map",
+    "auth": "none",
+    "pricing": "free",
+    "rateLimit": "updated every 5 minutes",
+    "updateFrequency": "5 min",
+    "observedLatency": null,
+    "license": "Caltrans public data",
+    "class": "near-real-time",
+    "status": "integrated",
+    "tested": {
+      "at": "2026-12-26",
+      "result": "Live JSON had 251 District 4 rows. closureID repeated; index was unique. Probe kept 14 closures inside the map, including the full I-80 Treasure Island ramp closure that runs through 2028-03-01."
+    },
+    "limitations": "Each occurrence is kept by its unique index because closureID repeats. Ended closures and those starting more than two days ahead are dropped. A future closure is scheduled.",
+    "adapter": "caltrans-lcs"
+  },
+  {
+    "id": "sf-street-closures",
+    "name": "Temporary street closures",
+    "provider": "SFMTA / DataSF",
+    "category": "closures",
+    "docs": "https://data.sf.gov/d/8x25-yybr",
+    "endpoint": "https://data.sf.gov/resource/8x25-yybr.json",
+    "dataType": "Socrata JSON",
+    "coverage": "Permitted San Francisco street closures, nearest 300 to SoMa",
+    "auth": "none",
+    "pricing": "free",
+    "rateLimit": "issued daily; polled once an hour",
+    "updateFrequency": "daily",
+    "observedLatency": null,
+    "license": "Public domain",
+    "class": "near-real-time",
+    "status": "integrated",
+    "tested": {
+      "at": "2026-12-26",
+      "result": "Columns are lowercase, including start_dt, end_dt and shape. Probe kept 109 permitted closures. Object 29964427 matched the source: Market St, Annie St to 3rd St, some lanes closed, path latitude and longitude in the right order."
+    },
+    "limitations": "Covers closures permitted by SFMTA. Closures managed by Public Works or the police are not in this dataset. Shared Spaces closures are severity 0 because they can recur for months. GeoJSON coordinates are longitude then latitude.",
+    "adapter": "sf-street-closures"
   }
 ]
