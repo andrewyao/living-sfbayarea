@@ -119,8 +119,8 @@
   ],
   "text": {
     "picture": "San Francisco and the bay as a 3D miniature",
-    "about": "The San Francisco Bay Area in miniature, from Marin and Berkeley to San Jose. Ships, planes and bike-share docks are drawn where they were last reported, and the sun and weather follow the real ones. Live transit is not connected yet; the BART lines are drawn from its published schedule.",
-    "welcome": "The ships, planes and bike docks are live. ",
+    "about": "The San Francisco Bay Area in miniature, from Marin and Berkeley to San Jose. Ships, planes, bike-share docks and Muni vehicles are drawn where they were last reported, and the sun and weather follow the real ones. BART lines are drawn from its published schedule; live BART positions are not connected yet.",
+    "welcome": "The ships, planes, bike docks and Muni vehicles are live. ",
     "bikeshare": "Bay Wheels",
     "searchHint": "Try \"Golden Gate Bridge\", \"Stanford\", \"SFO\" or \"San Jose\".",
     "credits": [
@@ -138,7 +138,11 @@
       ["adsb.lol", "https://adsb.lol/"],
       " (ODbL) fallback. Bike share: ",
       ["Bay Wheels / Lyft GBFS", "https://gbfs.lyft.com/gbfs/2.3/bay/gbfs.json"],
-      ". Ships: ",
+      ". Muni: ",
+      ["SFMTA", "https://www.sfmta.com/"],
+      " schedules and ",
+      ["511.org", "https://511.org/open-data/transit"],
+      " vehicle positions. Data from SFMTA is provided as-is; this site is not affiliated with SFMTA. Ships: ",
       ["Open Waters AIS", "https://openwaters.io/"],
       ". Weather: ",
       ["Open-Meteo", "https://open-meteo.com/"],
@@ -146,7 +150,7 @@
       ["CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"],
       ")."
     ],
-    "standing": "An independent experiment. Not affiliated with or endorsed by any data provider. Not for navigation, safety or travel decisions."
+    "standing": "An independent experiment. Not affiliated with or endorsed by SFMTA, BART, or any data provider. Not for navigation, safety or travel decisions."
   },
   "sea": [37.4, -122.75, 38.0, -121.95],
   "traffic": { "areas": [

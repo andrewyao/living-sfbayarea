@@ -5,7 +5,36 @@ import { CITY, check, historyExcluded } from '../../../shared/city.ts';
 import { ROOT } from '../../../server/src/core/load.ts';
 import { LAYERS } from '../../../web/src/live/layers.ts';
 import { docks } from '../adapters/transit/bay-wheels.ts';
+import muni, { muniEntities, muniRouteId } from '../adapters/transit/muni.ts';
 import { keepFlowLine, tilesFor } from '../../../server/src/adapters/roads/traffic.ts';
+import type { AdapterContext } from '../../../server/src/core/adapter.ts';
+
+const varint = (n: number) => {
+  const o: number[] = [];
+  let x = n;
+  do { let b = x & 127; x = Math.floor(x / 128); if (x) b |= 128; o.push(b); } while (x);
+  return o;
+};
+const bytes = (field: number, data: number[]) => [...varint(field * 8 + 2), ...varint(data.length), ...data];
+const str = (field: number, s: string) => bytes(field, [...Buffer.from(s)]);
+const vint = (field: number, n: number) => [...varint(field * 8), ...varint(n)];
+const f32 = (field: number, n: number) => {
+  const b = Buffer.alloc(4); b.writeFloatLE(n);
+  return [...varint(field * 8 + 5), ...b];
+};
+/** A vehicle-position feed built in the test. Not a downloaded response. */
+function positions(nowSec: number, rows: { id: string; route: string; lat: number; lon: number; t: number }[]): Buffer {
+  const ents = rows.flatMap((r) => bytes(2, [
+    ...str(1, r.id),
+    ...bytes(4, [
+      ...bytes(1, str(5, r.route)),
+      ...bytes(2, [...f32(1, r.lat), ...f32(2, r.lon)]),
+      ...vint(5, r.t),
+      ...bytes(8, str(1, r.id)),
+    ]),
+  ]));
+  return Buffer.from([...bytes(1, vint(3, nowSec)), ...ents]);
+}
 
 describe('planes', () => {
   it('offers the Aircraft layer for this city', () => {
@@ -62,6 +91,56 @@ describe('traffic', () => {
     expect(() => check({ ...raw, traffic: { areas: [{ bounds: { south: 38, west: -122, north: 37, east: -121 }, zoom: 11 }] } }, 'sfbayarea')).toThrow(/traffic/);
     expect(() => check({ ...raw, traffic: { areas: [{ bounds: soma, zoom: 11.5 }] } }, 'sfbayarea')).toThrow(/zoom/);
     expect(() => check({ ...raw, traffic: { areas: [] } }, 'sfbayarea')).toThrow(/traffic/);
+  });
+});
+
+describe('muni', () => {
+  const now = 1_767_000_000_000;
+  const routes = {
+    N: { name: 'Judah', short: 'N', type: 0, color: '#005b95' },
+    '38': { name: 'Geary', short: '38', type: 3 },
+  };
+  it('uses the rail route id and the bus short name, and drops a stale position', () => {
+    const buf = positions(Math.floor(now / 1000), [
+      { id: '1401', route: 'N', lat: 37.778, lon: -122.40, t: Math.floor(now / 1000) - 30 },
+      { id: '8801', route: '38', lat: 37.777, lon: -122.396, t: Math.floor(now / 1000) - 20 },
+      { id: 'old', route: '38', lat: 37.777, lon: -122.396, t: Math.floor(now / 1000) - 11 * 60 },
+    ]);
+    const out = muniEntities(buf, routes, now);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toMatchObject({ kind: 'lightrail', label: 'N', props: { route: 'N' } });
+    expect(out[1]).toMatchObject({ kind: 'bus', label: '38', props: { route: '38' } });
+  });
+  it('strips a prefix when the bare id is in the schedule', () => {
+    expect(muniRouteId('SF:38', routes)).toBe('38');
+    expect(muniRouteId('N', routes)).toBe('N');
+  });
+  it('does not request 511 again within 90 seconds, and errors carry no key', async () => {
+    const secret = 'fixture-key-not-live';
+    const cache = new Map<string, unknown>();
+    let calls = 0;
+    const list = muniEntities(positions(Math.floor(Date.now() / 1000), [
+      { id: '8801', route: '38', lat: 37.777, lon: -122.396, t: Math.floor(Date.now() / 1000) },
+    ]), routes, Date.now());
+    cache.set('last', { at: Date.now(), list });
+    cache.set('routes', routes);
+    let shown: unknown;
+    const ctx = {
+      cacheGet: (k: string) => cache.get(k),
+      cacheSet: (k: string, v: unknown) => { cache.set(k, v); },
+      secret: () => secret,
+      buffer: async (url: string) => { calls++; throw new Error('unexpected fetch ' + url.replace(secret, '***')); },
+      setEntities: (e: unknown) => { shown = e; },
+      log: () => {},
+    } as unknown as AdapterContext;
+    await muni.poll!(ctx);
+    expect(calls).toBe(0);
+    expect(JSON.stringify(shown)).not.toContain(secret);
+    cache.delete('last');
+    await expect(muni.poll!(ctx)).rejects.toThrow(/511|unexpected/);
+    await muni.poll!(ctx).catch((err: Error) => {
+      expect(err.message).not.toContain(secret);
+    });
   });
 });
 

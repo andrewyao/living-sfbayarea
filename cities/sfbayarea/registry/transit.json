@@ -22,5 +22,27 @@
     },
     "limitations": "Station-level counts only; no history frames; no floating-bike inventory. The system_information name is Lyft Bike.",
     "adapter": "bay-wheels"
+  },
+  {
+    "id": "muni",
+    "name": "Muni vehicle positions",
+    "provider": "SFMTA / 511.org",
+    "category": "transit",
+    "docs": "https://511.org/open-data/transit",
+    "endpoint": "https://api.511.org/transit/vehiclepositions?agency=SF",
+    "dataType": "GTFS-realtime vehicle positions",
+    "coverage": "Muni buses and rail inside the map",
+    "auth": "API_511_KEY in the query string, server-side only",
+    "pricing": "free",
+    "rateLimit": "60 requests an hour; this adapter polls every 90 seconds (40 an hour)",
+    "updateFrequency": "seconds",
+    "observedLatency": null,
+    "license": "SFMTA GTFS and 511 transit data terms. Attribute SFMTA. Times may change. No Muni logo and no implied endorsement.",
+    "class": "live",
+    "status": "needs-key",
+    "tested": null,
+    "limitations": "Needs API_511_KEY. The last poll is cached so a restart within 90 seconds does not spend another request. Positions older than 10 minutes are dropped.",
+    "adapter": "muni",
+    "activation": "API_511_KEY from https://511.org/open-data"
   }
 ]
