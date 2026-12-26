@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { defineAdapter, distM, plain, ts } from '../../core/adapter.ts';
 import { BOUNDS, inBounds, type CityEvent, type Entity } from '../../../../shared/model.ts';
+import { CITY } from '../../../../shared/city.ts';
 import { pb } from '../transit/_gtfs.ts';
 /** [lat, lon] */
 export type P = [number, number];
@@ -43,11 +44,23 @@ export function tileLines(buf: Buffer, z: number, x: number, y: number, layer?: 
   }
   return out;
 }
-export function tilesFor(z: number): [number, number][] {
+export function tilesFor(z: number, b = BOUNDS): [number, number][] {
   const n = 2 ** z, X = (lon: number) => Math.floor(((lon + 180) / 360) * n), Y = (lat: number) => Math.floor(((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2) * n), out: [number, number][] = [];
-  for (let x = X(BOUNDS.west); x <= X(BOUNDS.east); x++) for (let y = Y(BOUNDS.north); y <= Y(BOUNDS.south); y++) out.push([x, y]);
+  for (let x = X(b.west); x <= X(b.east); x++) for (let y = Y(b.north); y <= Y(b.south); y++) out.push([x, y]);
   return out;
 }
+export type TrafficBox = { south: number; west: number; north: number; east: number };
+export const inBox = (lat: number, lon: number, b: TrafficBox) => lat >= b.south && lat <= b.north && lon >= b.west && lon <= b.east;
+/** Keep a flow line in this area only when its middle is here and not inside an earlier area. */
+export function keepFlowLine(lat: number, lon: number, areas: { bounds: TrafficBox }[], i: number): boolean {
+  if (!inBox(lat, lon, areas[i].bounds)) return false;
+  return !areas.slice(0, i).some((a) => inBox(lat, lon, a.bounds));
+}
+const trafficAreas = () => CITY.traffic?.areas;
+const enclose = (areas: { bounds: TrafficBox }[]): TrafficBox => ({
+  south: Math.min(...areas.map((a) => a.bounds.south)), west: Math.min(...areas.map((a) => a.bounds.west)),
+  north: Math.max(...areas.map((a) => a.bounds.north)), east: Math.max(...areas.map((a) => a.bounds.east)),
+});
 
 /** Whole-region speeds from TomTom vector flow tiles. ~20 tiles every 6 minutes stays inside the 200,000 free tile requests a month. */
 const ZOOM = 11;
@@ -56,17 +69,31 @@ const tomtomFlow = defineAdapter({
   intervalMs: 6 * 60e3,
   requires: ['TOMTOM_API_KEY'],
   async poll(ctx) {
-    const key = ctx.secret('TOMTOM_API_KEY')!, now = Date.now(), lines: { l: Line; m: number }[] = []; let ok = 0, err: unknown;
-    for (const [x, y] of tilesFor(ZOOM)) {
-      try {
-        const b = await ctx.buffer(`https://api.tomtom.com/traffic/map/4/tile/flow/relative/${ZOOM}/${x}/${y}.pbf?roadTypes=[0,1,2,3]&trafficLevelStep=0.1&margin=0&key=${key}`, { maxBytes: 4e6 }); ok++;
-        for (const l of tileLines(b, ZOOM, x, y, 'Traffic flow')) { const c = middle(l.path); if (inBounds(c[0], c[1])) { const m = length(l.path); if (m > 60) lines.push({ l, m }); } }
-      } catch (e: any) { if (e?.status === 401 || e?.status === 403 || e?.status === 429) throw new Error(`TomTom HTTP ${e.status}`); err = e; }
+    const key = ctx.secret('TOMTOM_API_KEY')!, now = Date.now(), areas = trafficAreas(), jobs = areas?.length ? areas : [{ bounds: BOUNDS, zoom: ZOOM }];
+    const lines: { l: Line; m: number; a: number }[] = []; let ok = 0, err: unknown;
+    for (let ai = 0; ai < jobs.length; ai++) {
+      const zoom = jobs[ai].zoom, box = jobs[ai].bounds, types = zoom >= 14 ? '[0,1,2,3,4,5,6]' : '[0,1,2,3]';
+      for (const [x, y] of tilesFor(zoom, box)) {
+        try {
+          const b = await ctx.buffer(`https://api.tomtom.com/traffic/map/4/tile/flow/relative/${zoom}/${x}/${y}.pbf?roadTypes=${types}&trafficLevelStep=0.1&margin=0&key=${key}`, { maxBytes: 4e6 }); ok++;
+          for (const l of tileLines(b, zoom, x, y, 'Traffic flow')) {
+            const c = middle(l.path); if (!inBounds(c[0], c[1])) continue;
+            if (areas?.length && !keepFlowLine(c[0], c[1], areas, ai)) continue;
+            const m = length(l.path); if (m > 60) lines.push({ l, m, a: ai });
+          }
+        } catch (e: any) { if (e?.status === 401 || e?.status === 403 || e?.status === 429) throw new Error(`TomTom HTTP ${e.status}`); err = e; }
+      }
     }
     if (!ok) throw new Error('TomTom: ' + String((err as any)?.message ?? 'no tiles').replace(/key=[^&\s]+/g, 'key=…'));
     const rank: Record<string, number> = { Motorway: 4, 'International road': 4, 'Major road': 2, 'Secondary road': 1 };
-    lines.sort((a, b) => b.m * (rank[String(b.l.props.road_type)] ?? 1) * (1.6 - Number(b.l.props.traffic_level ?? 1)) - a.m * (rank[String(a.l.props.road_type)] ?? 1) * (1.6 - Number(a.l.props.traffic_level ?? 1)));
-    ctx.setEntities([...new Map(lines.slice(0, 900).map(({ l }): [string, Entity] => {
+    const score = (x: { l: Line; m: number }) => x.m * (rank[String(x.l.props.road_type)] ?? 1) * (1.6 - Number(x.l.props.traffic_level ?? 1));
+    lines.sort((a, b) => score(b) - score(a));
+    const kept = !areas?.length ? lines.slice(0, 900) : (() => {
+      const n = areas.length, share = Math.floor(900 / n), extra = 900 - share * n, out: typeof lines = [];
+      for (let i = 0; i < n; i++) out.push(...lines.filter((x) => x.a === i).slice(0, share + (i < extra ? 1 : 0)));
+      return out;
+    })();
+    ctx.setEntities([...new Map(kept.map(({ l }): [string, Entity] => {
       const path = thin(l.path, 40), c = middle(path), closed = l.props.road_closure === true || l.props.road_closure === 'true', ratio = closed ? 0 : Math.round(Number(l.props.traffic_level ?? 1) * 100) / 100;
       const id = 'tomtom-flow:' + hash([path[0], path.at(-1)].flat().map((v) => v!.toFixed(4)).join() + l.props.road_type);
       return [id, { id, kind: 'roadsegment', source: 'tomtom-flow', basis: 'observed', label: String(l.props.road_type ?? 'Road'), lat: c[0], lon: c[1], t: now, expires: now + 25 * 60e3, props: { path, ratio, color: hue(ratio, closed), status: closed ? 'Closed' : `${Math.round(ratio * 100)}% of free-flow speed`, attribution: '© TomTom' } }];
@@ -81,7 +108,8 @@ const tomtomIncidents = defineAdapter({
   requires: ['TOMTOM_API_KEY'],
   async poll(ctx) {
     const fields = '{incidents{type,geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,events{description},startTime,endTime,from,to,length,delay,roadNumbers,timeValidity,lastReportTime}}}', now = Date.now();
-    const d = await ctx.json(`https://api.tomtom.com/traffic/services/5/incidentDetails?bbox=${BBOX}&fields=${encodeURIComponent(fields)}&language=en-US&timeValidityFilter=present&key=${ctx.secret('TOMTOM_API_KEY')}`);
+    const areas = trafficAreas(), box = areas?.length ? enclose(areas) : undefined, bbox = box ? `${box.west},${box.south},${box.east},${box.north}` : BBOX;
+    const d = await ctx.json(`https://api.tomtom.com/traffic/services/5/incidentDetails?bbox=${bbox}&fields=${encodeURIComponent(fields)}&language=en-US&timeValidityFilter=present&key=${ctx.secret('TOMTOM_API_KEY')}`);
     const out: CityEvent[] = [];
     for (const x of d.incidents ?? []) {
       const p = x.properties, g = x.geometry, c: [number, number][] = g?.type === 'Point' ? [g.coordinates] : g?.coordinates ?? []; if (!c.length || !p.id) continue;

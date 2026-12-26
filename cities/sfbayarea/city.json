@@ -24,8 +24,8 @@
     ]
   },
   "view": {
-    "open": { "x": -4184, "z": -388, "dist": 5200, "az": 235, "tilt": 28 },
-    "openPhone": { "x": -4184, "z": -388, "dist": 6800, "az": 235, "tilt": 30 }
+    "open": { "x": -4857, "z": 1364, "dist": 4800, "az": 32, "tilt": 30 },
+    "openPhone": { "x": -4857, "z": 1364, "dist": 6400, "az": 32, "tilt": 32 }
   },
   "places": [
     [
@@ -119,9 +119,9 @@
   ],
   "text": {
     "picture": "San Francisco and the bay as a 3D miniature",
-    "about": "The San Francisco Bay Area in miniature, from Marin and Berkeley to San Jose. Ships are drawn where they were last reported, and the sun and weather follow the real ones. Live planes and transit are not connected; the BART lines are drawn from its published schedule.",
-    "omitLayers": ["air"],
-    "welcome": "The ships are live. ",
+    "about": "The San Francisco Bay Area in miniature, from Marin and Berkeley to San Jose. Ships, planes, bike-share docks and street closures are drawn from live reports. Trains are placed between stations from predicted arrivals and labelled Estimated. Muni vehicles and TomTom traffic appear when their keys are set. The sun and weather follow the real ones.",
+    "welcome": "The ships, planes, bike docks and closures are live. Train positions are estimated. ",
+    "bikeshare": "Bay Wheels",
     "searchHint": "Try \"Golden Gate Bridge\", \"Stanford\", \"SFO\" or \"San Jose\".",
     "credits": [
       "Map: © ",
@@ -132,6 +132,20 @@
       ["DataSF", "https://data.sf.gov/"],
       " and US Census Bureau. BART lines: ",
       ["BART", "https://www.bart.gov/schedules/developers"],
+      " arrival predictions. Train positions are calculated and are not an official BART product. Aircraft: ",
+      ["adsb.fi", "https://adsb.fi/"],
+      " (personal, non-commercial) with ",
+      ["adsb.lol", "https://adsb.lol/"],
+      " (ODbL) fallback. Bike share: ",
+      ["Bay Wheels / Lyft GBFS", "https://gbfs.lyft.com/gbfs/2.3/bay/gbfs.json"],
+      ". Muni: ",
+      ["SFMTA", "https://www.sfmta.com/"],
+      " schedules and ",
+      ["511.org", "https://511.org/open-data/transit"],
+      " vehicle positions. Data from SFMTA is provided as-is; this site is not affiliated with SFMTA. Street closures: ",
+      ["DataSF", "https://data.sf.gov/d/8x25-yybr"],
+      " and ",
+      ["Caltrans", "https://cwwp2.dot.ca.gov/"],
       ". Ships: ",
       ["Open Waters AIS", "https://openwaters.io/"],
       ". Weather: ",
@@ -140,9 +154,13 @@
       ["CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"],
       ")."
     ],
-    "standing": "An independent experiment. Not affiliated with or endorsed by any data provider. Not for navigation, safety or travel decisions."
+    "standing": "An independent experiment. Not affiliated with or endorsed by SFMTA, BART, or any data provider. Not for navigation, safety or travel decisions."
   },
   "sea": [37.4, -122.75, 38.0, -121.95],
+  "traffic": { "areas": [
+    { "bounds": { "south": 37.768, "west": -122.418, "north": 37.795, "east": -122.385 }, "zoom": 14 },
+    { "bounds": { "south": 37.70, "west": -122.52, "north": 37.835, "east": -122.355 }, "zoom": 11 }
+  ] },
   "airports": [
     {
       "icao": "KOAK",
@@ -191,5 +209,6 @@
       ["South Bay", 20259, 32188, 40]
     ]
   },
-  "repo": "https://github.com/andrewyao/living-sfbayarea"
+  "repo": "https://github.com/andrewyao/living-sfbayarea",
+  "noHistory": ["bay-wheels"]
 }

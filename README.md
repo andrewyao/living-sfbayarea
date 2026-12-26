@@ -8,7 +8,7 @@ San Francisco, Oakland, Silicon Valley and the bay between them in miniature, ru
 
 An independent experiment. Not affiliated with or endorsed by any data provider. Not for navigation, safety or travel decisions.
 
-**Status:** the map covers Marin and Berkeley to San Jose. The public site has live ships and weather. Live planes and transit are not connected; the BART lines are drawn from its published schedule.
+**Status:** the map covers Marin and Berkeley to San Jose. The public site has live ships and weather. Locally, planes, Bay Wheels, estimated BART trains, and street closures run with no keys. Muni vehicles and TomTom road speeds need the free keys below. Muni lines appear on the map after the SFMTA GTFS file is accepted and the lines are rebuilt.
 
 ## Run it
 
@@ -30,15 +30,28 @@ To run the map without live feeds, use `DISABLE_ADAPTERS=. npm run dev`.
 
 ### API keys (optional)
 
-The local server runs with no keys. These free ones, set in `.env`, turn on more feeds:
+The local server runs with no keys. Planes, Bay Wheels, BART and street closures do not need one. These free keys, set in `.env`, turn on Muni and traffic. Restart the server after you add them.
 
 | Key | What it adds | Get one |
 |---|---|---|
-| `TOMTOM_API_KEY` | Live traffic speeds on the roads | [developer.tomtom.com](https://developer.tomtom.com/) |
+| `API_511_KEY` | Live Muni bus and rail positions | [511.org/open-data/token](https://511.org/open-data/token) |
+| `TOMTOM_API_KEY` | Live traffic speeds and incidents on the roads | [my.tomtom.com](https://my.tomtom.com/) |
 | `NPS_API_KEY` | Events at Bay Area national parks | [nps.gov/subjects/developer](https://www.nps.gov/subjects/developer/get-started.htm) |
 | `TICKETMASTER_API_KEY` | Concerts, games and shows | [developer.ticketmaster.com](https://developer.ticketmaster.com/) |
 
+**511 (`API_511_KEY`).** Open [Request or Retrieve a Token](https://511.org/open-data/token), accept the terms, and submit the form. 
+511 emails the token after it verifies the address. Put that token in `.env` as `API_511_KEY=...`. 
+The default limit is 60 requests an hour; this map polls Muni every 90 seconds (40 an hour). Details: [511.org/open-data/transit](https://511.org/open-data/transit).
+
+**TomTom (`TOMTOM_API_KEY`).** Register or sign in at [my.tomtom.com](https://my.tomtom.com/). 
+Open **API & SDK Keys**. A free key named “My first API key” is created for you; copy it into `.env` as `TOMTOM_API_KEY=...`. 
+The Freemium plan needs no credit card. Traffic Flow vector tiles are free up to 200,000 requests a month; 
+this city asks for 13 tiles every 6 minutes, about 93,600 requests in 30 days. Incidents are polled every 20 minutes. 
+Steps: [How to get a TomTom API key](https://docs.tomtom.com/platform/documentation/my-tomtom/how-to-get-a-tomtom-api-key).
+
 `.env` is ignored by git; never commit it. The public site does not use these feeds.
+
+Muni’s schedule file is a separate download. Read and accept the [SFMTA GTFS license](https://sfmta.com/GTFS) before you fetch `https://muni-gtfs.apps.sfmta.com/data/muni_gtfs-current.zip`. Until those lines are baked, Muni vehicles can appear but will not follow their routes.
 
 ## Where things are
 
@@ -63,7 +76,9 @@ Publishing needs access to the site's Cloudflare account.
 
 - **Map:** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL) and [Overture Maps Foundation](https://overturemaps.org/)
 - **Neighborhoods:** [DataSF](https://data.sf.gov/) and US Census Bureau
-- **BART lines:** [BART](https://www.bart.gov/schedules/developers)
+- **BART lines and arrival predictions:** [BART](https://www.bart.gov/schedules/developers)
+- **Muni:** [SFMTA](https://www.sfmta.com/) schedules and [511.org](https://511.org/open-data/transit) vehicle positions
+- **Traffic:** [TomTom](https://developer.tomtom.com/) when `TOMTOM_API_KEY` is set
 - **Ships:** [Open Waters AIS](https://openwaters.io/)
 - **Weather:** [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))
 

@@ -39,6 +39,8 @@ export interface City {
   bounds: { south: number; west: number; north: number; east: number };
   /** where ships are followed: [south, west, north, east]. Left out, the bounds are used. */
   sea?: [number, number, number, number];
+  /** where paid-by-request traffic feeds look. Left out, the whole of `bounds` at zoom 11. */
+  traffic?: { areas: { bounds: { south: number; west: number; north: number; east: number }; zoom: number }[] };
   /** where aircraft are asked for: a point and a radius in nautical miles. Left out, the centre and 40. */
   air?: { lat: number; lon: number; nm: number };
   /** the main airport, for runway use and for telling an arrival from an overflight */
@@ -237,6 +239,15 @@ export function check(c: any, id: string): City {
   const b = c.bounds ?? {};
   if (!num(b.south, -90, 90) || !num(b.north, -90, 90) || !num(b.west, -180, 180) || !num(b.east, -180, 180) || b.south >= b.north || b.west >= b.east) bad('"bounds" needs south < north and west < east');
   if (c.center.lat < b.south || c.center.lat > b.north || c.center.lon < b.west || c.center.lon > b.east) bad('"center" must lie inside "bounds"');
+  if (c.traffic !== undefined) {
+    const T = c.traffic;
+    if (!T || typeof T !== 'object' || Array.isArray(T) || !Array.isArray(T.areas) || !T.areas.length) bad('"traffic" needs a non-empty "areas" list');
+    for (const a of T.areas) {
+      const tb = a?.bounds ?? {};
+      if (!num(tb.south, -90, 90) || !num(tb.north, -90, 90) || !num(tb.west, -180, 180) || !num(tb.east, -180, 180) || tb.south >= tb.north || tb.west >= tb.east) bad('"traffic.areas" bounds need south < north and west < east');
+      if (!Number.isInteger(a?.zoom) || a.zoom < 5 || a.zoom > 16) bad('"traffic.areas" zoom is a whole number from 5 to 16');
+    }
+  }
   try { new Intl.DateTimeFormat('en', { timeZone: c.tz }); } catch { bad(`"tz" is not a time zone name: ${c.tz}`); }
   if (!c.view?.open || !['x', 'z', 'dist', 'az', 'tilt'].every((k) => typeof c.view.open[k] === 'number')) bad('"view.open" needs x, z, dist, az and tilt');
   const web = (v: unknown) => { try { return typeof v === 'string' && new URL(v).protocol === 'https:'; } catch { return false; } };

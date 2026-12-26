@@ -1,7 +1,7 @@
 {
   "coarseTerrain": true,
   "osm": "https://download.geofabrik.de/north-america/us/california/norcal-latest.osm.pbf",
-  "gtfs": ["https://www.bart.gov/dev/schedules/google_transit.zip"],
+  "gtfs": ["https://www.bart.gov/dev/schedules/google_transit.zip", "https://muni-gtfs.apps.sfmta.com/data/muni_gtfs-current.zip"],
   "dense": [
     "Bayview Hunters Point", "Bernal Heights", "Castro/Upper Market", "Chinatown", "Excelsior", "Financial District/South Beach",
     "Glen Park", "Haight Ashbury", "Hayes Valley", "Inner Richmond", "Inner Sunset", "Japantown", "Lone Mountain/USF", "Marina",
