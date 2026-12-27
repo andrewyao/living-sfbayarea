@@ -31,6 +31,10 @@ class Roofs(unittest.TestCase):
         f = roof(60, 40, lambda x, n: np.where(x < 24, 80, 15)); self.assertIsInstance(f, Steps); self.assertAlmostEqual(f.h, 15, delta=.3)
         (block, lo, hi), = f.blocks; self.assertAlmostEqual(hi, 80, delta=.3); self.assertAlmostEqual(block.area, 24 * 40, delta=100)
 
+    def test_a_tower_too_small_to_be_a_level_leaves_a_real_height(self):
+        # the best allowed cut then falls among cells of one equal height, where the level below it would be empty
+        f = roof(60, 60, lambda x, n: np.where((x < 16) & (n < 12), 40., 5.), noise=0); self.assertIsInstance(f, Flat); self.assertEqual(f.h, 5)
+
     def test_colour_ignores_shadow_and_keeps_hue(self):
         r, g, b = albedo(np.array([[180, 90, 80]] * 12 + [[20, 20, 25]] * 6), .25); self.assertGreater(r, 2 * g); self.assertGreater(r, 100)
         self.assertEqual(albedo(np.zeros((0, 3)), .25), Colours.NONE)

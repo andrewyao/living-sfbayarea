@@ -824,7 +824,7 @@ def building_tile(tx, ty):
 def run(job):
     k, tx, ty = job
     try: return k, {'g': ground_tile, 'f': far_tile, 'b': building_tile}[k](tx, ty)
-    except Exception: print('ERR', job, traceback.format_exc()[-900:], flush=True); return k, None
+    except Exception: print('ERR', job, traceback.format_exc()[-900:], flush=True); return k, 'failed'
 
 if __name__ == '__main__':
     jobs = []
@@ -845,6 +845,7 @@ if __name__ == '__main__':
         for c, (k, r) in enumerate(p.imap_unordered(run, jobs, chunksize=2)):
             if c % 500 == 0: log(c, '/', len(jobs), dict(tot))
             if r is None: continue
+            if r == 'failed': tot['failed'] += 1; continue
             if k == 'g': man['g'].append(r[:2]); tot['gbase'] += r[2]; tot['gover'] += r[3]
             elif k == 'f': man['f'].append(r[:2]); tot['fover'] += r[3]
             else:
@@ -859,6 +860,7 @@ if __name__ == '__main__':
         B = BMesh(); ox, on = tx * 4000 + 2000, ty * 4000 + 2000
         for v, z0, sty, r, i, top, a, tint, col in items: B.add(v, z0, sty, r, i, top, ox, on, tint, col)
         if B.n: write(f'{OUT}/l/{tx}_{ty}.bin', {}, B.secs()); man['l'].append((tx, ty)); tot['lv'] += B.n
+    if tot['failed']: raise SystemExit(f"{tot['failed']} tiles failed (ERR above) and would be missing from the map")
     # A place always has buildings. Zero vertices means the Overture clip or the frame transform is
     # wrong, and an empty city ships silently otherwise.
     if not tot['bv']:

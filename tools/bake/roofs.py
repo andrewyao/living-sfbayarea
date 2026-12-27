@@ -69,7 +69,7 @@ def steps(z, foot, xy):
     def cut(v):
         """The threshold that best separates v in two, or None."""
         s = np.sort(v); n = len(s); i = np.arange(1, n); c = np.cumsum(s)[:-1]; lo = c / i; hi = (s.sum() - c) / (n - i)
-        good = (i >= need) & (n - i >= need)
+        good = (i >= need) & (n - i >= need) & (s[1:] > s[:-1])      # between two different heights, so no level is empty
         if not good.any(): return None
         score = np.where(good, i * (n - i) * (hi - lo) ** 2, -1); k = int(score.argmax())
         gap = hi[k] - lo[k]
