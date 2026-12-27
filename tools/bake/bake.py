@@ -87,6 +87,7 @@ LIDAR_TREES = HAG is not None and LIDAR.get('trees') == 'peaks'
 LIDAR_HEIGHTS = HAG is not None and LIDAR.get('heights', True)
 # a survey that also kept roof elevations (fetch_ept.py) gives the shape of a roof, and outranks the map's heights
 SURVEY = roofs.Survey.open(GEO + '/ras', GX0, N_END) if LIDAR.get('prefer') else None
+ROOFS = roofs.Colours.open(GEO + '/ras', SURVEY) if BAKE.get('roofColour') else None
 LIDAR_CAP = int(LIDAR.get('treeCap', 5200))
 def hag_rc(x0, n0): return int((N_END - (n0 + TILE)) / 2), int((x0 - GX0) / 2)
 if HAG is not None: log('lidar', HAG.shape, 'trees' if LIDAR_TREES else '', 'heights' if LIDAR_HEIGHTS else '')
@@ -498,16 +499,17 @@ def landmark_height(nm):
 
 def rnd01(x, n): return (math.sin(x * 12.9898 + n * 78.233) * 43758.5453) % 1.0
 class BMesh:
-    def __init__(s): s.p = []; s.a = []; s.i = []; s.n = 0
-    def add(s, v, base, sty, rnd, idx, top, ox, on, tint=0):
+    def __init__(s): s.p = []; s.a = []; s.i = []; s.c = []; s.n = 0
+    def add(s, v, base, sty, rnd, idx, top, ox, on, tint=0, col=roofs.Colours.NONE):
         q = np.empty((len(v), 4), 'i2'); q[:, 0] = np.clip(np.round((v[:, 0] - ox) * Q), -32767, 32767); q[:, 1] = np.clip(np.round(v[:, 2] * Q), -32767, 32767)
         q[:, 2] = np.clip(np.round(-(v[:, 1] - on) * Q), -32767, 32767); q[:, 3] = np.clip(np.round((v[:, 2] - base) * 8), -32767, 32767)
         a = np.tile(np.array([sty, int(rnd * 255), min(255, int(round(top - base))), tint], 'u1'), (len(v), 1))
-        s.p.append(q); s.a.append(a); s.i.append(np.asarray(idx, 'i8').reshape(-1) + s.n); s.n += len(v)
+        s.c.append(np.tile(np.array([*col, 0], 'u1'), (len(v), 1))); s.p.append(q); s.a.append(a); s.i.append(np.asarray(idx, 'i8').reshape(-1) + s.n); s.n += len(v)
     def secs(s, pre=''):
         if not s.n: return {}
         i = np.concatenate(s.i).astype('u4'); i = i.astype('u2') if s.n < 65536 else i
-        return {pre + 'p': np.concatenate(s.p), pre + 'a': np.concatenate(s.a), pre + 'i': i}
+        c = np.concatenate(s.c)
+        return {pre + 'p': np.concatenate(s.p), pre + 'a': np.concatenate(s.a), pre + 'i': i, **({pre + 'c': c} if c.any() else {})}
 def extrude(p, z0, z1, below=4.0):
     ext = [np.asarray(shapely.geometry.polygon.orient(p).exterior.coords)[:-1, :2]] + [np.asarray(r.coords)[:-1, :2] for r in shapely.geometry.polygon.orient(p).interiors]
     V, I, n = [], [], 0
@@ -602,7 +604,7 @@ def building_tile(tx, ty):
     x0, n0 = tx * TILE, ty * TILE; ox, on = x0 + 500, n0 + 500; bx = box(x0, n0, x0 + TILE, n0 + TILE)
     B, M = BMesh(), BMesh(); names = {}; info = []; tall = []
     bld_geoms = []
-    def emit_mid(foot, z0, top, sty, r, tint=0):
+    def emit_mid(foot, z0, top, sty, r, tint=0, col=roofs.Colours.NONE):
         o = obb(foot)
         if o is None: return
         c, a, b, ar = o
@@ -611,7 +613,7 @@ def building_tile(tx, ty):
             s = foot.simplify(2.5)
             if not s.is_valid or s.geom_type != 'Polygon': s = Polygon(c)
             v, i = extrude(Polygon(s.exterior), z0, top, 3)
-        M.add(v, z0, sty, r, i, top, ox, on, tint); tall.append((v, z0, sty, r, i, top, foot.area, tint))
+        M.add(v, z0, sty, r, i, top, ox, on, tint, col); tall.append((v, z0, sty, r, i, top, foot.area, tint, col))
     def rec(x_0, n_0, x_1, n_1, z0, top, name):
         k = 0
         if name: k = names.setdefault(name, len(names) + 1)
@@ -643,7 +645,7 @@ def building_tile(tx, ty):
                 bld_geoms.append(hull)
                 if is_lm:
                     M.add(v, z0, sty, r, idx, top, ox, on, tint)
-                    tall.append((v, z0, sty, r, idx, top, float(hull.area), tint))
+                    tall.append((v, z0, sty, r, idx, top, float(hull.area), tint, roofs.Colours.NONE))
                 else:
                     emit_mid(hull, z0, top, sty, r, 0)
         ks = [k for k in BYT.get((tx, ty), []) if FILL[k]]
@@ -690,11 +692,12 @@ def building_tile(tx, ty):
             c = shapely.get_coordinates(g); z0 = float(height(c[:, 0], c[:, 1]).min()); top = max(p.top for p in pieces)
             sty_name, tint = lm if lm else (style(hood, top, BAREA[k], bcls, sub or '', r), 0); sty = STY[sty_name]
             rec(*g.bounds, z0, z0 + top, nm)
+            col = ROOFS.of(g, top) if ROOFS and tint == 0 else roofs.Colours.NONE
             for p in pieces:
                 v, t = parts.mesh(p, z0)
                 if not len(t): continue
-                B.add(v, z0, sty, r, t, z0 + p.top, ox, on, tint); M.add(v, z0, sty, r, t, z0 + p.top, ox, on, tint)
-                tall.append((v, z0, sty, r, t, z0 + p.top, p.poly.area, tint))
+                B.add(v, z0, sty, r, t, z0 + p.top, ox, on, tint, col); M.add(v, z0, sty, r, t, z0 + p.top, ox, on, tint, col)
+                tall.append((v, z0, sty, r, t, z0 + p.top, p.poly.area, tint, col))
             continue
         for p in polys(g):
             c = shapely.get_coordinates(p); z0 = float(height(c[:, 0], c[:, 1]).min()); area = p.area
@@ -707,14 +710,14 @@ def building_tile(tx, ty):
                 # the survey measures from the ground under the whole building, the walls start at its lowest corner
                 lift = float(height(c[:, 0], c[:, 1]).mean()) - z0; h = form.h + lift
             sty_name, tint = lm if lm else (style(hood, h, area, bcls, sub or '', r), 0)
-            sty = STY[sty_name]
+            sty = STY[sty_name]; col = ROOFS.of(p, h) if ROOFS and tint == 0 else roofs.Colours.NONE
             if isinstance(form, roofs.Steps):
                 rec(*p.bounds, z0, z0 + lift + max(t for _, _, t in form.blocks), nm)
                 for q, lo, hi in [(p, 0, form.h), *form.blocks]:
                     s = q.simplify(0.35)
                     if s.geom_type != 'Polygon' or not s.is_valid: s = q
                     v, t = extrude(s, z0 + (lo + lift if lo else 0), z0 + hi + lift, 0.0 if lo else 4.0); top = z0 + hi + lift
-                    B.add(v, z0, sty, r, t, top, ox, on, tint); M.add(v, z0, sty, r, t, top, ox, on, tint); tall.append((v, z0, sty, r, t, top, q.area, tint))
+                    B.add(v, z0, sty, r, t, top, ox, on, tint, col); M.add(v, z0, sty, r, t, top, ox, on, tint, col); tall.append((v, z0, sty, r, t, top, q.area, tint, col))
                 continue
             rec(*p.bounds, z0, z0 + h, nm)
             pitched = isinstance(form, roofs.Gable) if form else (sty in (0, 1, 3) and area < 500 and o[3] and area / o[3] > 0.58 and 4.0 < h < 14.5 and o[2] > 3.8 and tint == 0)
@@ -729,12 +732,12 @@ def building_tile(tx, ty):
                 if area / o[3] > 0.82: v, t = gable(o[0], z0, z0 + h - rise, z0 + h, hip)
                 else:
                     v, t = extrude(ps if ps.geom_type == 'Polygon' and ps.is_valid else p, z0, z0 + h - rise); v1, t1 = gable(o[0] * .86 + o[0].mean(0) * .14, z0, z0 + h - rise - .1, z0 + h, hip, 0); t = np.concatenate([t, t1 + len(v)]); v = np.concatenate([v, v1])
-                B.add(v, z0, sty, r, t, z0 + h, ox, on, tint)
+                B.add(v, z0, sty, r, t, z0 + h, ox, on, tint, col)
             else:
                 ps = p.simplify(0.35)
                 if ps.geom_type != 'Polygon' or not ps.is_valid: ps = p
-                v, t = extrude(ps, z0, z0 + h); B.add(v, z0, sty, r, t, z0 + h, ox, on, tint)
-            emit_mid(p, z0, z0 + (h - rise / 2 if form and pitched else h if sty or form else h * .9), sty, r, tint)
+                v, t = extrude(ps, z0, z0 + h); B.add(v, z0, sty, r, t, z0 + h, ox, on, tint, col)
+            emit_mid(p, z0, z0 + (h - rise / 2 if form and pitched else h if sty or form else h * .9), sty, r, tint, col)
 
     out = None
     if B.n:
@@ -854,7 +857,7 @@ if __name__ == '__main__':
         # Completion order is not stable; far meshes must be, or the checksum moves every bake.
         items = sorted(items, key=lambda t: (round(float(np.mean(t[0][:, 0])), 2), round(float(np.mean(t[0][:, 1])), 2), round(float(t[5]), 2), int(t[2])))
         B = BMesh(); ox, on = tx * 4000 + 2000, ty * 4000 + 2000
-        for v, z0, sty, r, i, top, a, tint in items: B.add(v, z0, sty, r, i, top, ox, on, tint)
+        for v, z0, sty, r, i, top, a, tint, col in items: B.add(v, z0, sty, r, i, top, ox, on, tint, col)
         if B.n: write(f'{OUT}/l/{tx}_{ty}.bin', {}, B.secs()); man['l'].append((tx, ty)); tot['lv'] += B.n
     # A place always has buildings. Zero vertices means the Overture clip or the frame transform is
     # wrong, and an empty city ships silently otherwise.

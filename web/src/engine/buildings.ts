@@ -1,15 +1,16 @@
 import * as THREE from 'three';
+import { CITY } from '../../../shared/city.ts';
 import { COMMON_FRAG, COMMON_VERT, U } from './env.ts';
 
 const VERT = COMMON_VERT + /* glsl */ `
-attribute vec4 pos4; attribute vec4 attr; attribute vec4 yr4; uniform float uYear; varying vec3 vW; varying vec3 vP; varying float vH; varying vec4 vA; varying vec2 vL;
+attribute vec4 pos4; attribute vec4 attr; attribute vec4 yr4; attribute vec4 roof4; uniform float uYear; varying vec3 vR; varying vec3 vW; varying vec3 vP; varying float vH; varying vec4 vA; varying vec2 vL;
 // yr4 holds the year a building was built, low byte then high; a tile without it reads as zero, which always shows
-void main(){ vec4 w=modelMatrix*vec4(pos4.xyz,1.); vW=w.xyz; vP=pos4.xyz*2047.9375; vL=vP.xz; vH=pos4.w*4095.875; vA=floor(attr*255.+.5); gl_Position=projectionMatrix*viewMatrix*w;
+void main(){ vec4 w=modelMatrix*vec4(pos4.xyz,1.); vW=w.xyz; vP=pos4.xyz*2047.9375; vL=vP.xz; vH=pos4.w*4095.875; vA=floor(attr*255.+.5); vR=roof4.rgb; gl_Position=projectionMatrix*viewMatrix*w;
   if(floor(yr4.x*255.+.5)+floor(yr4.y*255.+.5)*256.>uYear) gl_Position=vec4(2.,2.,2.,1.); }`;
 
 // styles: 0 wood 1 brick 2 brownstone 3 stone 4 concrete 5 glass 6 industrial 7 civic 8 structure 9 modern
 const FRAG = COMMON_FRAG + /* glsl */ `
-varying vec3 vW; varying vec3 vP; varying float vH; varying vec4 vA; varying vec2 vL; uniform float uMode,uMaskLo,uKeepN; uniform vec4 uKeep[8];
+varying vec3 vR; varying vec3 vW; varying vec3 vP; varying float vH; varying vec4 vA; varying vec2 vL; uniform float uMode,uMaskLo,uKeepN,uBeacon; uniform vec4 uKeep[8];
 vec3 pick(vec3 a,vec3 b,vec3 c,vec3 d,float r){return r<.25?a:r<.5?b:r<.75?c:d;}
 void main(){
   REFLCLIP
@@ -32,6 +33,8 @@ void main(){
   else if(st==8){ wall=vec3(.62,.60,.57); roof=vec3(.60,.585,.56); wf=0.; }
   else { wall=pick(vec3(.56,.55,.53),vec3(.64,.60,.55),vec3(.40,.38,.37),vec3(.58,.40,.31),r); roof=vec3(.52,.51,.49); fh=3.4; ww=2.1; wf=.6; wfh=.62; glass=.35; }
   if(tint==2){ wall=vec3(.13,.21,.30); fh=3.8; ww=1.5; wf=.97; wfh=.9; glass=1.; }
+  ${'' /* the colour measured from the air; a tile without one reads as black, and keeps the palette */}
+  if(vR.r+vR.g+vR.b>.005) roof=vR;
   if(tint==9){ wall=vec3(.84,.84,.82); roof=vec3(.80,.80,.78); }
   wall=mix(vec3(dot(wall,vec3(.333))),wall,.92); wall*=.92+.18*r3;
   ${'' /* injected landmarks: plain masonry, no window grid. tint 4 is warm stone, tint 7 is the White House */}
@@ -81,13 +84,13 @@ void main(){
     c=mix(c,s*(.75+.25*r3),spec*fr*(st==5?.95:.6)); c+=uSunCol*pow(max(dot(R,uSunDir),0.),90.)*spec*.55*(1.-uCloud); }
   c+=emit*1.15;
   ${'' /* aviation beacons on the tallest roofs */}
-  if(H>120.&&vH>H-3.5&&up<.5) c+=vec3(1.,.05,.02)*uLamps*.22*(.35+.65*smoothstep(-.2,.8,sin(uTime*1.6+r*20.)));
+  if(H>uBeacon&&vH>H-3.5&&up<.5) c+=vec3(1.,.05,.02)*uLamps*.22*(.35+.65*smoothstep(-.2,.8,sin(uTime*1.6+r*20.)));
   if(uXray>.01){ c=mix(c,c*.28+vec3(.012,.018,.026),uXray); }
   gl_FragColor=vec4(fog(c,vW,cameraPosition),1.);
 }`;
 export function buildingMaterial(far: boolean, keep?: THREE.Vector4[]) {
   const uKeep = Array.from({ length: 8 }, (_, i) => keep?.[i] ?? new THREE.Vector4(0, 0, -1, -1));
-  return new THREE.ShaderMaterial({ uniforms: { ...U, uMode: { value: far ? 2 : 0 }, uMaskLo: { value: 0 }, uKeep: { value: uKeep }, uKeepN: { value: keep?.length ?? 0 } }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
+  return new THREE.ShaderMaterial({ uniforms: { ...U, uMode: { value: far ? 2 : 0 }, uMaskLo: { value: 0 }, uKeep: { value: uKeep }, uKeepN: { value: keep?.length ?? 0 }, uBeacon: { value: CITY.look?.beacons ?? 120 } }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
 }
 
 /**

@@ -1,6 +1,7 @@
 {
   "coarseTerrain": true,
   "lidar": {"ept": ["CA_SanFrancisco_1_B23"], "depth": 7, "prefer": true},
+  "roofColour": {"year": 2024, "bounds": [-122.52, 37.703, -122.352, 37.835]},
   "osm": "https://download.geofabrik.de/north-america/us/california/norcal-latest.osm.pbf",
   "gtfs": ["https://www.bart.gov/dev/schedules/google_transit.zip", "https://muni-gtfs.apps.sfmta.com/data/muni_gtfs-current.zip"],
   "dense": [

@@ -154,6 +154,7 @@ export interface City {
    * without `look` renders as it always has.
    */
   look?: {
+    /** the height in metres above which a roof carries red warning lights; 120 when left out */ beacons?: number;
     /** ground colours by material name (park, grass, wood, water, footpath, sidewalk, ...), as #rrggbb */
     ground?: Record<string, string>;
     /** the water body: shallows, open water and deep water, as #rrggbb */
@@ -275,6 +276,7 @@ export function check(c: any, id: string): City {
       if (!L.ground || typeof L.ground !== 'object' || Array.isArray(L.ground)) bad('"look.ground" is a map of material name to #rrggbb');
       for (const [k, v] of Object.entries(L.ground)) if (!/^[a-z]+$/.test(k) || !hex(v)) bad(`"look.ground.${k}" must be #rrggbb`);
     }
+    if (L.beacons !== undefined && !num(L.beacons, 30, 1000)) bad('"look.beacons" is a height between 30 and 1000 metres');
     if (L.water !== undefined && !(Array.isArray(L.water) && L.water.length === 3 && L.water.every(hex))) bad('"look.water" is three #rrggbb colours: shallows, open, deep');
     const g = L.grade;
     if (g !== undefined) {

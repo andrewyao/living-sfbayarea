@@ -26,11 +26,12 @@ const AHEAD = 16000;
 const SPARING = typeof navigator !== 'undefined' && (navigator as any).connection?.saveData === true;
 /** Free the CPU copy once the GPU has it; a lost context reloads the page. */
 function once<T extends THREE.BufferAttribute>(a: T): T { a.onUpload(function (this: any) { this.array = null; } as any); return a; }
-function geom(p: Int16Array, a: Uint8Array, i: Uint16Array | Uint32Array, r: number): THREE.BufferGeometry {
+export function geom(p: Int16Array, a: Uint8Array, i: Uint16Array | Uint32Array, r: number, roof?: Uint8Array): THREE.BufferGeometry {
   // normalized formats only: SSCALED/USCALED have no native D3D/Metal equivalent and get converted on the CPU
   const g = new THREE.BufferGeometry();
   g.setAttribute('pos4', once(new THREE.BufferAttribute(p, 4, true)));
   g.setAttribute('attr', once(new THREE.BufferAttribute(a, 4, true))); g.setIndex(once(new THREE.BufferAttribute(i, 1)));
+  if (roof) g.setAttribute('roof4', once(new THREE.BufferAttribute(roof, 4, true)));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 40 / SC, 0), r / SC);
   return g;
 }
@@ -130,8 +131,8 @@ export class City {
         repairLandmarkTile(head, s, t.tx, t.ty, (e, n) => this.height(e, -n));
         suppressLandmarkOverlaps(head, s, t.tx, t.ty);
       }
-      const o = new THREE.Mesh(geom(s.p, s.a, s.i, R + 200), this.mats.bld); add(o, 7, true); if (t.kind === 'b') { t.info = s.info.slice(); t.names = head.names; } (t as any).bmesh = o; (t as any).dated = false; if (this.yearOn) void this.dated(t);
-    } else if (t.kind === 'l') { const o = new THREE.Mesh(geom(s.p, s.a, s.i, R), this.mats.bldFar); masked(o, 'bmask'); add(o, 7, true); o.userData.depth = this.farDepth; (t as any).bmesh = o; (t as any).dated = false; if (this.yearOn) void this.dated(t); }
+      const o = new THREE.Mesh(geom(s.p, s.a, s.i, R + 200, s.c), this.mats.bld); add(o, 7, true); if (t.kind === 'b') { t.info = s.info.slice(); t.names = head.names; } (t as any).bmesh = o; (t as any).dated = false; if (this.yearOn) void this.dated(t);
+    } else if (t.kind === 'l') { const o = new THREE.Mesh(geom(s.p, s.a, s.i, R, s.c), this.mats.bldFar); masked(o, 'bmask'); add(o, 7, true); o.userData.depth = this.farDepth; (t as any).bmesh = o; (t as any).dated = false; if (this.yearOn) void this.dated(t); }
     else if (t.kind === 't') {
       if (s.t) {
         const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', this.treeGeo[0].getAttribute('position')); g.setAttribute('inst', once(new THREE.InstancedBufferAttribute(s.t, 4, true))); g.instanceCount = s.t.length / 4; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 20, 0), R);

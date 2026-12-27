@@ -109,3 +109,34 @@ class Survey:
         if not m.any(): return None
         elev = (top.astype('f8') - TOP_OFFSET) / 10; ground = np.mean(elev[m] - hag[m] / 10.0)
         return shape_of(np.where(seen, elev - ground, np.nan), inside, lambda r, k: (x0 + (np.asarray(k) + .5) * RES, n1 - (np.asarray(r) + .5) * RES), g, axes)
+
+
+class Colours:
+    """Roof colours from fetch_naip.py, as the byte per channel the shader reads for albedo. (0, 0, 0) is no sample."""
+    MAX_H = 60.0      # the photographs lean: a taller roof is not over its own footprint
+    NONE = (0, 0, 0)
+    def __init__(s, path, survey=None):
+        d = np.load(path); s.rgb, s.x0, s.n1 = d['rgb'], float(d['x0']), float(d['n1'])
+        px = s.rgb[::5, ::5]; on = px.any(2)
+        if survey:       # judge brightness against other roofs, not against the bay and the parks
+            r0, c0 = int((survey.n_end - s.n1) / RES), int((s.x0 - survey.gx0) / RES); up = survey.hag[r0:r0 + s.rgb.shape[0], c0:c0 + s.rgb.shape[1]][::5, ::5]; on &= (up > 30) & (up < 600)
+        s.mid = float(np.median(linear(px[on]).mean(1)))
+    @staticmethod
+    def open(ras, survey=None): return Colours(ras + '/naip2.npz', survey) if os.path.exists(ras + '/naip2.npz') else None
+    def of(s, g, h):
+        a, b, c, d = g.bounds; H, W = s.rgb.shape[:2]
+        if h > s.MAX_H or a < s.x0 or d > s.n1 or c >= s.x0 + W * RES or b <= s.n1 - H * RES: return s.NONE
+        c0, r0 = int((a - s.x0) // RES), int((s.n1 - d) // RES); win = s.rgb[r0:int((s.n1 - b) // RES) + 1, c0:int((c - s.x0) // RES) + 1]; inner = g.buffer(-1.0)
+        m = rasterize([(g if inner.is_empty else inner, 1)], out_shape=win.shape[:2], transform=Affine(RES, 0, s.x0 + c0 * RES, 0, -RES, s.n1 - r0 * RES), dtype='u1').astype(bool) & win.any(2)
+        return albedo(win[m], s.mid)
+
+
+def linear(v): return (np.asarray(v, 'f8') / 255) ** 2.2
+
+
+def albedo(px, mid, target=.36):
+    """The colour of the sunlit part of a roof, its brightness drawn in toward the middle of the drawn palette."""
+    if len(px) < 3: return Colours.NONE
+    v = linear(px); lum = v.mean(1); c = np.median(v[lum >= np.percentile(lum, 40)], axis=0); l = c.mean()
+    c = c / max(l, 1e-4) * np.clip(target * (l / mid) ** .8, .1, .75)
+    return tuple(int(q) for q in np.clip(np.round(c * 255), 1, 235))

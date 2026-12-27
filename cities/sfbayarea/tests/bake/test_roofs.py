@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 from shapely.geometry import box
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'tools' / 'bake'))
-from roofs import Flat, Gable, Steps, shape_of
+from roofs import Colours, Flat, Gable, Steps, albedo, shape_of
 
 
 def roof(w, d, f, noise=.1):
@@ -30,6 +30,10 @@ class Roofs(unittest.TestCase):
     def test_tower_on_a_podium(self):
         f = roof(60, 40, lambda x, n: np.where(x < 24, 80, 15)); self.assertIsInstance(f, Steps); self.assertAlmostEqual(f.h, 15, delta=.3)
         (block, lo, hi), = f.blocks; self.assertAlmostEqual(hi, 80, delta=.3); self.assertAlmostEqual(block.area, 24 * 40, delta=100)
+
+    def test_colour_ignores_shadow_and_keeps_hue(self):
+        r, g, b = albedo(np.array([[180, 90, 80]] * 12 + [[20, 20, 25]] * 6), .25); self.assertGreater(r, 2 * g); self.assertGreater(r, 100)
+        self.assertEqual(albedo(np.zeros((0, 3)), .25), Colours.NONE)
 
     def test_empty_lot_has_no_form(self): self.assertIsNone(roof(20, 20, lambda x, n: 0 * x))
 
