@@ -97,6 +97,7 @@
       "truss": [{"from": [-122.4684, 37.94072], "to": [-122.4100, 37.93277], "panel": 9, "spread": 14.5}]
     }
   ],
+  "pyramids": ["^Transamerica Pyramid"],
   "landmarks": [
     ["^Transamerica Pyramid", "concrete", 0],
     ["^Salesforce Tower", "glass", 0],

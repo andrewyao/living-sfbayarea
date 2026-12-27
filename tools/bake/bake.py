@@ -23,6 +23,7 @@ sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from geo import *
 from blend import make_style, clear_of, seat, hag_window, canopy_peaks, without_near, roof_height
 from bridges import Bridges, Road
+import parts
 
 GEO, OUT = sys.argv[1], sys.argv[2]
 # what only someone local knows, all optional: {"fresh": [names of dammed or fresh water], "dense": [area names], "landmarks": [[regex, style, tint]]}
@@ -437,6 +438,11 @@ for g, btype, nm, ht, lv, rs in L.get('osm_building', []):
     OB.append((g, g.representative_point(), btype or '', nm or '', h, fl, rs or ''))
 OTREE = STRtree([x[1] for x in OB]) if OB else None
 
+# towers and domes mapped in pieces (building:part), looked up by the outline that holds them
+PARTS = parts.read(L.get('part', []))
+PTREE = STRtree([p.poly for p in PARTS])
+PYRAMIDS = [re.compile(p, re.I) for p in BAKE.get('pyramids', [])]
+
 rows = con.execute(f"select height, num_floors, min_height, roof_shape, subtype, class, has_parts, name, wkb from '{GEO}/overture/building.parquet'").fetchall()
 bg = shapely.from_wkb([bytes(r[8]) for r in rows]) if rows else np.array([], dtype=object)
 if len(bg):
@@ -652,7 +658,7 @@ def building_tile(tx, ty):
         m = rasterize([(inner if not inner.is_empty else g, 1)], out_shape=Hw.shape, transform=T2w, dtype='u1').astype(bool)
         return roof_height(Hw[m], g.area) if m.any() else None
     for k in ks:
-        hgt, fl, minh, rs, sub, cls, parts, name, _ = rows[k]; g = bg[k]; x, n = cent[k]
+        hgt, fl, minh, rs, sub, cls, _, name, _ = rows[k]; g = bg[k]; x, n = cent[k]
         if BAREA[k] < 12 or BRIDGES.replaces(g): continue
         bld_geoms.append(g)
         osm_nm, osm_ty, osm_h, osm_fl = osm_facts(g)
@@ -674,8 +680,20 @@ def building_tile(tx, ty):
             elif BAREA[k] < 45: h = 3.4
             elif BAREA[k] < 240: h = 6.8 + rnd01(x, n) * 2.2
             else: h = 8.0
-        h = float(np.clip(h, 2.6, 120)); r = rnd01(x, n)
+        h = float(np.clip(h, 2.6, parts.MAX_H)); r = rnd01(x, n)
         lm = landmark(nm)
+        pieces = parts.replacing(g, [PARTS[j] for j in PTREE.query(g, predicate='intersects')], hgt or osm_h)
+        if pieces and any(rx.search(nm) for rx in PYRAMIDS): pieces = parts.pyramid(pieces, h)
+        if pieces:
+            c = shapely.get_coordinates(g); z0 = float(height(c[:, 0], c[:, 1]).min()); top = max(p.top for p in pieces)
+            sty_name, tint = lm if lm else (style(hood, top, BAREA[k], bcls, sub or '', r), 0); sty = STY[sty_name]
+            rec(*g.bounds, z0, z0 + top, nm)
+            for p in pieces:
+                v, t = parts.mesh(p, z0)
+                if not len(t): continue
+                B.add(v, z0, sty, r, t, z0 + p.top, ox, on, tint); M.add(v, z0, sty, r, t, z0 + p.top, ox, on, tint)
+                tall.append((v, z0, sty, r, t, z0 + p.top, p.poly.area, tint))
+            continue
         for p in polys(g):
             c = shapely.get_coordinates(p); z0 = float(height(c[:, 0], c[:, 1]).min()); area = p.area
             sty_name, tint = lm if lm else (style(hood, h, area, bcls, sub or '', r), 0)
@@ -789,8 +807,11 @@ if __name__ == '__main__':
     if ONLY == 'core': rng = [(x, y) for x, y in rng if -14 <= x <= 14 and -12 <= y <= 12]
     # a trial of the bridges alone, to lay over a full bake
     if ONLY == 'bridges': rng = [(x, y) for x, y in rng if BRIDGES.touches(box(x * TILE, y * TILE, (x + 1) * TILE, (y + 1) * TILE))]
-    jobs += [('b', *t) for t in rng] + [('g', *t) for t in rng]
-    fr = sorted({(math.floor(x / 4), math.floor(y / 4)) for x, y in rng}); jobs += [('f', *t) for t in fr]
+    # a trial of the buildings in a rectangle of tiles, b:x0,y0,x1,y1, to lay over a full bake
+    if ONLY.startswith('b:'):
+        a, b, c, d = map(int, ONLY[2:].split(',')); rng = [(x, y) for x, y in rng if a <= x <= c and b <= y <= d]
+    jobs += [('b', *t) for t in rng] + ([] if ONLY.startswith('b:') else [('g', *t) for t in rng])
+    fr = [] if ONLY.startswith('b:') else sorted({(math.floor(x / 4), math.floor(y / 4)) for x, y in rng}); jobs += [('f', *t) for t in fr]
     jobs.sort(key=lambda j: (abs(j[1]) + abs(j[2])) * (4 if j[0] == 'f' else 1))
     man = {'g': [], 'f': [], 'b': [], 'm': [], 'l': [], 't': []}; far = collections.defaultdict(list); tot = collections.Counter()
     ncpu = int(os.environ.get('BAKE_JOBS') or min(16, max(4, (os.cpu_count() or 8) - 1)))

@@ -37,7 +37,7 @@ np.save(out + '/dtm10.npy', dtm)
 w, h, _ = grid(2)
 hag = np.lib.format.open_memmap(out + '/hag2.npy', mode='w+', dtype='u2', shape=(h, w)); hag[:] = 65535
 def puth(d, s, b):
-    v = np.isfinite(b) & (b > -3) & (b < 260)
+    v = np.isfinite(b) & (b > -3) & (b < 400)
     cur = d[s]; new = (np.clip(np.where(v, b, 0), 0, 6000) * 10).astype('u2'); d[s] = np.where(v & (cur == 65535), new, cur)
 mosaic(src + '/*hag*.tif', 2, hag, puth, Resampling.nearest)
 hag.flush()

@@ -136,4 +136,4 @@ def roof_height(samples, area):
     v = np.asarray(samples, 'f4'); v = v[np.isfinite(v)]
     if len(v) < 4 or np.percentile(v, 60) <= 2.2: return None
     h = float(np.percentile(v, 92 if area < 400 else 80))
-    return h if 3.0 <= h <= 250 else None
+    return h if 3.0 <= h <= 400 else None
