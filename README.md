@@ -64,7 +64,7 @@ Muni’s schedule file is a separate download. Read and accept the [SFMTA GTFS l
 
 ## How the buildings are made
 
-Footprints come from OpenStreetMap and Overture. A tower mapped in pieces is built from those pieces. In San Francisco, the 2023 USGS LiDAR survey gives each roof its height and shape (flat, gabled, or stepped), and 2024 aerial photographs give roofs up to 60 m their color. Walls and windows are drawn, not photographed. Elsewhere, roofs are estimated.
+Footprints come from OpenStreetMap and Overture. A tower mapped in pieces is built from those pieces. In San Francisco, the 2023 USGS LiDAR survey gives each roof its height and shape (flat, pitched, or stepped; about 4 in 10 pitched roofs, mostly on narrow row houses, still read as flat), and 2024 aerial photographs give roofs up to 60 m their color. Walls and windows are drawn, not photographed. Elsewhere, roofs are estimated.
 
 Google's 3D Tiles and Street View are not used: [their terms](https://cloud.google.com/maps-platform/terms) do not allow building models from them or showing Street View beside another map.
 

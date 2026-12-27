@@ -27,6 +27,9 @@ class Roofs(unittest.TestCase):
         self.assertAlmostEqual(f.h, 9, delta=.4); self.assertAlmostEqual(f.rise, 3, delta=.6)
         self.assertTrue(roof(20, 12, lambda x, n: 9 - .4 * abs(x - 10)).across)
 
+    def test_hip(self):
+        f = roof(24, 14, lambda x, n: 6 + .5 * np.minimum(np.minimum(x, 24 - x), np.minimum(n, 14 - n))); self.assertIsInstance(f, Gable); self.assertTrue(f.hip); self.assertAlmostEqual(f.h, 9.5, delta=.5)
+
     def test_tower_on_a_podium(self):
         f = roof(60, 40, lambda x, n: np.where(x < 24, 80, 15)); self.assertIsInstance(f, Steps); self.assertAlmostEqual(f.h, 15, delta=.3)
         (block, lo, hi), = f.blocks; self.assertAlmostEqual(hi, 80, delta=.3); self.assertAlmostEqual(block.area, 24 * 40, delta=100)

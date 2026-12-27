@@ -723,7 +723,7 @@ def building_tile(tx, ty):
             pitched = isinstance(form, roofs.Gable) if form else (sty in (0, 1, 3) and area < 500 and o[3] and area / o[3] > 0.58 and 4.0 < h < 14.5 and o[2] > 3.8 and tint == 0)
             if pitched:
                 if form:
-                    rise, hip = min(form.rise, h - 2.2), 0.0
+                    rise, hip = min(form.rise, h - 2.2), min(.45, o[2] / o[1] * .5) if form.hip else 0.0
                     if form.across: o = (np.roll(o[0], -1, axis=0), o[2], o[1], o[3])
                 else:
                     rise = min(o[2] * .38, h * .38, 3.6) * (0.65 + r * .35)

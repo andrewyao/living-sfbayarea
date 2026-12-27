@@ -24,6 +24,7 @@ class Gable:
     h: float             # to the ridge
     rise: float          # ridge above eaves
     across: bool         # the ridge runs along the short side
+    hip: bool            # the ends slope too
 
 
 @dataclass(frozen=True)
@@ -40,7 +41,7 @@ def shape_of(z, inside, xy, foot, axes):
     h = roof_height(v, foot.area)
     if h is None or len(v) < 6 or len(v) < .4 * inside.sum(): return None if h is None else Flat(h)
     if foot.area < 500 and axes is not None:
-        g = gable_fit(v, np.column_stack(xy(*np.nonzero(m))), axes)
+        g = gable_fit(v, np.column_stack(xy(*np.nonzero(m))), axes, foot)
         if g: return g
     if foot.area >= 250:
         s = steps(np.where(m, z, np.nan), foot, xy)
@@ -49,17 +50,20 @@ def shape_of(z, inside, xy, foot, axes):
     return Flat(float(np.percentile(v, 65)) if np.percentile(v, 65) > 2.6 else h)
 
 
-def gable_fit(v, pts, axes):
-    """A ridge down the middle: height falls evenly with distance from it. Tried along both axes."""
+def gable_fit(v, pts, axes, foot):
+    """A pitched roof: height falls evenly away from a ridge (tried along both axes), or rises inward from every wall.
+
+    The limits come from the San Francisco roofs whose shape is in OpenStreetMap: they find about 6 in 10 of the pitched
+    ones and misread about 1 flat roof in 20. In 2 m cells a row house is only three or four cells wide."""
     c, u, a, b = axes; w = np.array([-u[1], u[0]]); best = None
-    if len(v) < 10: return None
+    if len(v) < 8: return None
     lo, hi = np.percentile(v, [4, 96]); q = np.clip(v, lo, hi); var = q.var()
     if hi - lo < .8: return None
-    for normal, half, across in ((w, b / 2, False), (u, a / 2, True)):
-        d = np.abs((pts - c) @ normal); s, k = np.polyfit(d, q, 1); r2 = 1 - ((q - (s * d + k)) ** 2).mean() / var
-        rise = -s * half
-        if r2 > .5 and .15 < -s < 1.6 and rise >= .9 and (best is None or r2 > best[0]): best = r2, Gable(float(k), float(min(rise, k - 2.2)), across)
-    return best[1] if best and best[1].rise > .6 else None
+    inward = shapely.distance(shapely.points(pts), foot.exterior)
+    for d, half, across, hip in ((np.abs((pts - c) @ w), b / 2, False, False), (np.abs((pts - c) @ u), a / 2, True, False), (-inward, b / 2, False, True)):
+        s, k = np.polyfit(d, q, 1); r2 = 1 - ((q - (s * d + k)) ** 2).mean() / var; ridge = k - s * half if hip else k; rise = min(-s * half, ridge - 2.2)
+        if r2 > .3 and .12 < -s < 1.6 and rise > .5 and (best is None or r2 > best[0] + (.05 if hip else 0)): best = r2, Gable(float(ridge), float(rise), across, hip)
+    return best[1] if best else None
 
 
 def steps(z, foot, xy):
