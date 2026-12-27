@@ -197,7 +197,7 @@
     "radiusMi": 45,
     "npsParks": ["goga", "safr", "alca", "prsf", "rori", "jomu"]
   },
-  "products": { "future": false, "tours": false, "past": false, "overlays": false, "years": false },
+  "products": { "future": true, "tours": false, "past": false, "overlays": true, "years": false },
   "labels": {
     "water": [
       ["San Francisco Bay", 2202, 3885, 60],
