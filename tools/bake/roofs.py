@@ -1,0 +1,111 @@
+"""The shape of a roof, read from a LiDAR survey: flat, gabled, or a podium with towers on it.
+
+Shape is judged on absolute elevation (top2.npy). Height above ground alone would make every flat roof on a hill look
+tilted, because the ground under it is."""
+import os
+from dataclasses import dataclass
+import numpy as np, shapely
+from rasterio.features import rasterize, shapes
+from rasterio.transform import Affine
+from scipy import ndimage
+from blend import roof_height
+
+RES = 2
+EMPTY_HAG, EMPTY_TOP, TOP_OFFSET = 65535, 0, 1000      # top2: decimetres + 1000, 0 where nothing was measured
+
+
+@dataclass(frozen=True)
+class Flat:
+    h: float
+
+
+@dataclass(frozen=True)
+class Gable:
+    h: float             # to the ridge
+    rise: float          # ridge above eaves
+    across: bool         # the ridge runs along the short side
+
+
+@dataclass(frozen=True)
+class Steps:
+    h: float             # of the lowest roof
+    blocks: tuple        # ((polygon, bottom, top), ...) standing on it
+
+
+def shape_of(z, inside, xy, foot, axes):
+    """The roof form for a building, or None when the survey does not see one.
+    z: heights over the building's own mean ground (NaN where unmeasured); inside: cells of the footprint;
+    xy: function from (row, column) arrays to local metres; axes: (centre, long unit vector, long side, short side)."""
+    m = inside & np.isfinite(z); v = z[m]
+    h = roof_height(v, foot.area)
+    if h is None or len(v) < 6 or len(v) < .4 * inside.sum(): return None if h is None else Flat(h)
+    if foot.area < 500 and axes is not None:
+        g = gable_fit(v, np.column_stack(xy(*np.nonzero(m))), axes)
+        if g: return g
+    if foot.area >= 250:
+        s = steps(np.where(m, z, np.nan), foot, xy)
+        if s: return s
+    # rooftop plant and a parapet lift the upper percentiles; a flat roof is where most of it lies
+    return Flat(float(np.percentile(v, 65)) if np.percentile(v, 65) > 2.6 else h)
+
+
+def gable_fit(v, pts, axes):
+    """A ridge down the middle: height falls evenly with distance from it. Tried along both axes."""
+    c, u, a, b = axes; w = np.array([-u[1], u[0]]); best = None
+    if len(v) < 10: return None
+    lo, hi = np.percentile(v, [4, 96]); q = np.clip(v, lo, hi); var = q.var()
+    if hi - lo < .8: return None
+    for normal, half, across in ((w, b / 2, False), (u, a / 2, True)):
+        d = np.abs((pts - c) @ normal); s, k = np.polyfit(d, q, 1); r2 = 1 - ((q - (s * d + k)) ** 2).mean() / var
+        rise = -s * half
+        if r2 > .5 and .15 < -s < 1.6 and rise >= .9 and (best is None or r2 > best[0]): best = r2, Gable(float(k), float(min(rise, k - 2.2)), across)
+    return best[1] if best and best[1].rise > .6 else None
+
+
+def steps(z, foot, xy):
+    """Split a roof into at most four levels where its heights fall into clearly separate groups."""
+    ok = np.isfinite(z); f = np.where(ok, z, np.nanmedian(z)); f = np.where(ok, ndimage.median_filter(f, 3), np.nan)
+    need = max(60, .08 * foot.area) / RES ** 2
+    def cut(v):
+        """The threshold that best separates v in two, or None."""
+        s = np.sort(v); n = len(s); i = np.arange(1, n); c = np.cumsum(s)[:-1]; lo = c / i; hi = (s.sum() - c) / (n - i)
+        good = (i >= need) & (n - i >= need)
+        if not good.any(): return None
+        score = np.where(good, i * (n - i) * (hi - lo) ** 2, -1); k = int(score.argmax())
+        gap = hi[k] - lo[k]
+        if gap < max(3.0, .1 * hi[k]) or score[k] / n ** 2 < .6 * s.var(): return None
+        return (s[k] + s[k + 1]) / 2
+    v = f[ok]; t = cut(v)
+    if t is None: return None
+    cuts = [t] + [c for c in (cut(v[v < t]), cut(v[v >= t])) if c is not None]; cuts = sorted(cuts)[:3]
+    edges = [-np.inf, *cuts, np.inf]; level = [float(np.median(v[(v >= a) & (v < b)])) for a, b in zip(edges, edges[1:])]
+    if level[0] < 2.6: level[0] = 2.6
+    x0, n0 = xy(0, 0); T = Affine(RES, 0, x0 - RES / 2, 0, -RES, n0 + RES / 2); blocks = []; filled = np.where(ok, f, -np.inf)
+    for i, c in enumerate(cuts):
+        on = ndimage.binary_opening(ndimage.binary_closing(filled >= c), np.ones((2, 2)))
+        for geo, val in shapes(on.astype('u1'), mask=on, transform=T):
+            p = shapely.geometry.shape(geo)
+            if p.area < need * RES ** 2: continue
+            p = p.buffer(1.0, join_style='mitre').simplify(2.2).intersection(foot)       # cells near the wall were left out
+            for q in shapely.get_parts(p):
+                if q.geom_type == 'Polygon' and q.area >= need * RES ** 2: blocks.append((q, level[i], level[i + 1]))
+    return Steps(level[0], tuple(blocks)) if blocks else None
+
+
+class Survey:
+    """The rasters of fetch_ept.py, read a building at a time."""
+    def __init__(s, ras, gx0, n_end):
+        s.hag = np.load(ras + '/hag2.npy', mmap_mode='r'); s.top = np.load(ras + '/top2.npy', mmap_mode='r'); s.gx0, s.n_end = gx0, n_end
+    @staticmethod
+    def open(ras, gx0, n_end): return Survey(ras, gx0, n_end) if os.path.exists(ras + '/top2.npy') else None
+    def roof(s, g, axes):
+        a, b, c, d = g.bounds; c0, r0 = max(0, int((a - s.gx0) // RES)), max(0, int((s.n_end - d) // RES))
+        win = slice(r0, int((s.n_end - b) // RES) + 1), slice(c0, int((c - s.gx0) // RES) + 1)
+        hag, top = s.hag[win], s.top[win]; seen = (hag != EMPTY_HAG) & (top != EMPTY_TOP)
+        if not seen.any(): return None
+        x0, n1 = s.gx0 + c0 * RES, s.n_end - r0 * RES; inner = g.buffer(-1.0)
+        inside = rasterize([(g if inner.is_empty else inner, 1)], out_shape=hag.shape, transform=Affine(RES, 0, x0, 0, -RES, n1), dtype='u1').astype(bool)
+        m = inside & seen
+        if not m.any(): return None
+        elev = (top.astype('f8') - TOP_OFFSET) / 10; ground = np.mean(elev[m] - hag[m] / 10.0)
+        return shape_of(np.where(seen, elev - ground, np.nan), inside, lambda r, k: (x0 + (np.asarray(k) + .5) * RES, n1 - (np.asarray(r) + .5) * RES), g, axes)

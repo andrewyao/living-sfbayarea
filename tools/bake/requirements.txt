@@ -7,3 +7,4 @@ pillow
 requests
 rasterio
 scipy
+laspy[lazrs]>=2.7

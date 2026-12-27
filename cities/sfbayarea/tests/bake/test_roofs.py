@@ -1,0 +1,37 @@
+"""Roof forms from synthetic 2 m height grids."""
+import sys, unittest
+from pathlib import Path
+import numpy as np
+from shapely.geometry import box
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'tools' / 'bake'))
+from roofs import Flat, Gable, Steps, shape_of
+
+
+def roof(w, d, f, noise=.1):
+    """The form of a w x d building whose height at (x, n) is f."""
+    c, r = np.meshgrid(np.arange(int(w / 2)), np.arange(int(d / 2))); xy = lambda r, k: ((np.asarray(k) + .5) * 2, d - (np.asarray(r) + .5) * 2)
+    x, n = xy(r, c); z = f(x, n) + np.random.default_rng(1).normal(0, noise, x.shape)
+    long = np.array([1., 0]) if w >= d else np.array([0, 1.])
+    return shape_of(z, np.ones(z.shape, bool), xy, box(0, 0, w, d), (np.array([w / 2, d / 2]), long, max(w, d), min(w, d)))
+
+
+class Roofs(unittest.TestCase):
+    def test_flat(self):
+        f = roof(8, 18, lambda x, n: 9 + 0 * x); self.assertIsInstance(f, Flat); self.assertAlmostEqual(f.h, 9, delta=.2)
+
+    def test_a_stair_house_does_not_raise_a_flat_roof(self):
+        f = roof(16, 24, lambda x, n: np.where((x < 4) & (n < 6), 12, 9)); self.assertIsInstance(f, Flat); self.assertAlmostEqual(f.h, 9, delta=.2)
+
+    def test_gable_along_and_across(self):
+        f = roof(20, 12, lambda x, n: 9 - .5 * abs(n - 6)); self.assertIsInstance(f, Gable); self.assertFalse(f.across)
+        self.assertAlmostEqual(f.h, 9, delta=.4); self.assertAlmostEqual(f.rise, 3, delta=.6)
+        self.assertTrue(roof(20, 12, lambda x, n: 9 - .4 * abs(x - 10)).across)
+
+    def test_tower_on_a_podium(self):
+        f = roof(60, 40, lambda x, n: np.where(x < 24, 80, 15)); self.assertIsInstance(f, Steps); self.assertAlmostEqual(f.h, 15, delta=.3)
+        (block, lo, hi), = f.blocks; self.assertAlmostEqual(hi, 80, delta=.3); self.assertAlmostEqual(block.area, 24 * 40, delta=100)
+
+    def test_empty_lot_has_no_form(self): self.assertIsNone(roof(20, 20, lambda x, n: 0 * x))
+
+
+if __name__ == '__main__': unittest.main()

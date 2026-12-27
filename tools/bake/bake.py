@@ -23,7 +23,7 @@ sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from geo import *
 from blend import make_style, clear_of, seat, hag_window, canopy_peaks, without_near, roof_height
 from bridges import Bridges, Road
-import parts
+import parts, roofs
 
 GEO, OUT = sys.argv[1], sys.argv[2]
 # what only someone local knows, all optional: {"fresh": [names of dammed or fresh water], "dense": [area names], "landmarks": [[regex, style, tint]]}
@@ -85,6 +85,8 @@ _hag_path = GEO + '/ras/hag2.npy'
 HAG = np.load(_hag_path, mmap_mode='r') if LIDAR and os.path.exists(_hag_path) else None
 LIDAR_TREES = HAG is not None and LIDAR.get('trees') == 'peaks'
 LIDAR_HEIGHTS = HAG is not None and LIDAR.get('heights', True)
+# a survey that also kept roof elevations (fetch_ept.py) gives the shape of a roof, and outranks the map's heights
+SURVEY = roofs.Survey.open(GEO + '/ras', GX0, N_END) if LIDAR.get('prefer') else None
 LIDAR_CAP = int(LIDAR.get('treeCap', 5200))
 def hag_rc(x0, n0): return int((N_END - (n0 + TILE)) / 2), int((x0 - GX0) / 2)
 if HAG is not None: log('lidar', HAG.shape, 'trees' if LIDAR_TREES else '', 'heights' if LIDAR_HEIGHTS else '')
@@ -696,13 +698,33 @@ def building_tile(tx, ty):
             continue
         for p in polys(g):
             c = shapely.get_coordinates(p); z0 = float(height(c[:, 0], c[:, 1]).min()); area = p.area
-            sty_name, tint = lm if lm else (style(hood, h, area, bcls, sub or '', r), 0)
-            sty = STY[sty_name]; o = obb(p)
+            o = obb(p)
             if o is None: continue
+            form = None
+            if SURVEY:
+                q = o[0]; u = (q[1] - q[0]) / max(o[1], 1e-6); form = SURVEY.roof(p, (q.mean(0), u, o[1], o[2]))
+            if form:
+                # the survey measures from the ground under the whole building, the walls start at its lowest corner
+                lift = float(height(c[:, 0], c[:, 1]).mean()) - z0; h = form.h + lift
+            sty_name, tint = lm if lm else (style(hood, h, area, bcls, sub or '', r), 0)
+            sty = STY[sty_name]
+            if isinstance(form, roofs.Steps):
+                rec(*p.bounds, z0, z0 + lift + max(t for _, _, t in form.blocks), nm)
+                for q, lo, hi in [(p, 0, form.h), *form.blocks]:
+                    s = q.simplify(0.35)
+                    if s.geom_type != 'Polygon' or not s.is_valid: s = q
+                    v, t = extrude(s, z0 + (lo + lift if lo else 0), z0 + hi + lift, 0.0 if lo else 4.0); top = z0 + hi + lift
+                    B.add(v, z0, sty, r, t, top, ox, on, tint); M.add(v, z0, sty, r, t, top, ox, on, tint); tall.append((v, z0, sty, r, t, top, q.area, tint))
+                continue
             rec(*p.bounds, z0, z0 + h, nm)
-            pitched = (sty in (0, 1, 3) and area < 500 and o[3] and area / o[3] > 0.58 and 4.0 < h < 14.5 and o[2] > 3.8 and tint == 0)
+            pitched = isinstance(form, roofs.Gable) if form else (sty in (0, 1, 3) and area < 500 and o[3] and area / o[3] > 0.58 and 4.0 < h < 14.5 and o[2] > 3.8 and tint == 0)
             if pitched:
-                rise = min(o[2] * .38, h * .38, 3.6) * (0.65 + r * .35); rise = min(rise, max(1.0, h - 2.6)); hip = 0.0 if r < .65 else min(.28, o[2] / o[1] * .38)
+                if form:
+                    rise, hip = min(form.rise, h - 2.2), 0.0
+                    if form.across: o = (np.roll(o[0], -1, axis=0), o[2], o[1], o[3])
+                else:
+                    rise = min(o[2] * .38, h * .38, 3.6) * (0.65 + r * .35)
+                    rise = min(rise, max(1.0, h - 2.6)); hip = 0.0 if r < .65 else min(.28, o[2] / o[1] * .38)
                 ps = p.simplify(0.6)
                 if area / o[3] > 0.82: v, t = gable(o[0], z0, z0 + h - rise, z0 + h, hip)
                 else:
@@ -712,7 +734,7 @@ def building_tile(tx, ty):
                 ps = p.simplify(0.35)
                 if ps.geom_type != 'Polygon' or not ps.is_valid: ps = p
                 v, t = extrude(ps, z0, z0 + h); B.add(v, z0, sty, r, t, z0 + h, ox, on, tint)
-            emit_mid(p, z0, z0 + (h if sty else h * .9), sty, r, tint)
+            emit_mid(p, z0, z0 + (h - rise / 2 if form and pitched else h if sty or form else h * .9), sty, r, tint)
 
     out = None
     if B.n:
