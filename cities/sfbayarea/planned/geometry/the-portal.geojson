@@ -1,0 +1,84 @@
+{
+ "type": "FeatureCollection",
+ "properties": {
+  "id": "the-portal",
+  "source": "https://www.arcgis.com/sharing/rest/content/items/0b97f13ec45a48ef920c1ad597c44d60",
+  "revision": "Plan Bay Area 2050 (October 2021), map_id SF-026",
+  "note": "The corridor is MTC's sketch of seven points, not an engineering alignment. The stations are placed at the street corners TJPA names."
+ },
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "corridor",
+    "precision": "schematic",
+    "geometrySource": "https://services3.arcgis.com/i2dkYWmb4wHvYPda/arcgis/rest/services/planbayarea2050_rtp_line/FeatureServer/0/query?where=map_id%3D%27SF-026%27&outFields=map_id,rtp_id,subcompone&outSR=4326&f=geojson"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -122.3945702,
+      37.7765349
+     ],
+     [
+      -122.3902813,
+      37.7797814
+     ],
+     [
+      -122.390131,
+      37.7800528
+     ],
+     [
+      -122.3904323,
+      37.7804047
+     ],
+     [
+      -122.3906246,
+      37.7806294
+     ],
+     [
+      -122.3983923,
+      37.7868532
+     ],
+     [
+      -122.3957959,
+      37.7889559
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "station",
+    "name": "Fourth & Townsend",
+    "precision": "approximate",
+    "geometrySource": "https://www.tjpa.org/portaldtx/about-portal"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.3950155,
+     37.7771132
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "station",
+    "name": "Salesforce Transit Center",
+    "precision": "approximate",
+    "geometrySource": "https://www.tjpa.org/portaldtx/about-portal"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.39637,
+     37.78963
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,85 @@
+{
+  "about": "Planned transit, street and public works. State is construction (work underway), planned (a chosen project in design or awaiting money) or study (options still being weighed). 'opens' stays null unless the agency gives a service opening; 'timing' says what the dates mean. A person fills in 'checked'.",
+  "works": [
+    {
+      "id": "the-portal", "name": "The Portal (Caltrain downtown extension)", "kind": "extension", "state": "planned",
+      "summary": "Extends Caltrain from Fourth and King Streets, mostly underground beneath Townsend and Second Streets, into the train box already built under the Salesforce Transit Center, with a new underground station at Fourth and Townsend. About 2.2 miles of construction in all. Built to take high-speed rail later.",
+      "routes": ["Caltrain", "California High-Speed Rail"],
+      "timing": "In engineering. Completion in the 2030s, pending funding.", "opens": null,
+      "link": "https://www.tjpa.org/portaldtx/about-portal", "statusLink": "https://www.sfcta.org/projects/portal",
+      "geometry": "geometry/the-portal.geojson", "checked": null
+    },
+    {
+      "id": "train-control-phase-1", "name": "Muni Metro train control upgrade, first phase", "kind": "existing-line-upgrade", "state": "planned",
+      "summary": "Replaces the 1998 train control system with communications-based train control, starting on the surface tracks of The Embarcadero and Third Street, then the subway, then the other surface branches. Meant to allow more reliable, more frequent trains.",
+      "routes": ["N", "T"],
+      "timing": "In detailed design. Technology demonstration from 2027; whole system projected for 2034.", "opens": null,
+      "link": "https://www.sfmta.com/projects/train-control-upgrade-project", "statusLink": "https://www.sfmta.com/projects/train-control-upgrade-project",
+      "geometry": "geometry/train-control-phase-1.geojson", "checked": null
+    },
+    {
+      "id": "transbay-howard", "name": "Transbay Howard Street, 4th Street to The Embarcadero", "kind": "street", "state": "construction",
+      "summary": "Makes the earlier quick-build changes permanent: a two-way protected bikeway on the south side, wider corners, new signals, trees and lighting. The transit boarding islands came with the earlier work and are not new stops.",
+      "routes": [],
+      "timing": "Construction began in February 2026 and is expected to continue through late 2028.", "opens": null,
+      "link": "https://www.sfmta.com/projects/transbay-howard-streetscape-improvement-project", "statusLink": "https://www.sfmta.com/projects/transbay-howard-streetscape-improvement-project",
+      "geometry": "geometry/transbay-howard.geojson", "checked": null
+    },
+    {
+      "id": "howard-4th-11th", "name": "Howard Street, 4th to 11th Street", "kind": "street", "state": "planned",
+      "summary": "Removes a westbound traffic lane for a two-way protected bikeway, with corner bulb-outs, raised crossings at alleys, new signals and pedestrian lighting.",
+      "routes": [],
+      "timing": "Design nearly complete in October 2025. Construction expected to start in late 2026; completion predicted for 2029.", "opens": null,
+      "link": "https://www.sfmta.com/howard-streetscape-project", "statusLink": "https://www.sfmta.com/howard-streetscape-project",
+      "geometry": "geometry/howard-4th-11th.geojson", "checked": null
+    },
+    {
+      "id": "islais-creek-bridge", "name": "Islais Creek Bridge on Third Street", "kind": "structure", "state": "planned",
+      "summary": "Replaces the Third Street bridge over Islais Creek, which carries the T Third line.",
+      "routes": ["T"],
+      "timing": "Environmental review complete; funding pending. Construction planned for fall 2028 to fall 2030.", "opens": null,
+      "link": "https://sfpublicworks.org/node/35198", "statusLink": "https://sfpublicworks.org/node/35198",
+      "geometry": "geometry/islais-creek-bridge.geojson", "checked": null
+    },
+    {
+      "id": "bay-skyway-ybi", "name": "Bay Skyway on Yerba Buena Island", "kind": "street", "state": "construction",
+      "summary": "A walking and cycling path on Yerba Buena Island, part of a planned path across the Bay Bridge's west span.",
+      "routes": [],
+      "timing": "Under construction; expected in 2028.", "opens": null,
+      "link": "https://mtc.ca.gov/planning/transportation/bicycle-pedestrian-micromobility/bay-skyway", "statusLink": null,
+      "geometry": null, "checked": null
+    },
+    {
+      "id": "bay-skyway-west-span", "name": "Bay Skyway across the west span", "kind": "street", "state": "study",
+      "summary": "A walking and cycling path from Yerba Buena Island to Essex Street in San Francisco. Early planning, without money to build.",
+      "routes": [],
+      "timing": "2034 at the earliest.", "opens": null,
+      "link": "https://mtc.ca.gov/planning/transportation/bicycle-pedestrian-micromobility/bay-skyway", "statusLink": null,
+      "geometry": null, "checked": null
+    },
+    {
+      "id": "pennsylvania-avenue-extension", "name": "Pennsylvania Avenue rail tunnel", "kind": "extension", "state": "study",
+      "summary": "A rail tunnel roughly along Pennsylvania Avenue, south of Mission Bay, that would take Caltrain and high-speed rail below the streets they now cross. Three options are being studied; none is chosen.",
+      "routes": ["Caltrain", "California High-Speed Rail"],
+      "timing": "Options under study; no dates.", "opens": null,
+      "link": "https://www.sfcta.org/projects/pennsylvania-avenue-extension", "statusLink": null,
+      "geometry": null, "checked": null
+    },
+    {
+      "id": "central-subway-north-beach", "name": "Central Subway to North Beach", "kind": "extension", "state": "study",
+      "summary": "A study of extending the T Third subway north from Chinatown to North Beach and beyond.",
+      "routes": ["T"],
+      "timing": "The study is due to end in May 2028.", "opens": null,
+      "link": "https://www.sfcta.org/sites/default/files/2026-06/SFCTA_Board_Item9_CentralSubwayNorthBeachExtensionStudyMEMO_2026-06-23.pdf", "statusLink": null,
+      "geometry": null, "checked": null
+    },
+    {
+      "id": "geary-19th-subway", "name": "Geary and 19th Avenue subway", "kind": "extension", "state": "study",
+      "summary": "A study of a subway along the Geary and 19th Avenue corridors. No route or stations are chosen.",
+      "routes": [],
+      "timing": "Study report in May 2026; no dates.", "opens": null,
+      "link": "https://www.sfcta.org/sites/default/files/2026-05/SFCTA_CAC_Item12_Geary-19thSubwayStudyFinalReportMEMO_2026-05-27.pdf", "statusLink": null,
+      "geometry": null, "checked": null
+    }
+  ]
+}
