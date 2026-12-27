@@ -19,7 +19,7 @@ import { landmarkSearchAliases } from '../engine/landmarks.ts';
 import { recordOf, type BuildingRecord, type RecordsMeta } from '../live/records.ts';
 import { railCard } from './rail-card.ts';
 import type { PastMaps } from '../live/pastmaps.ts';
-import type { Future } from '../live/future.ts';
+import type { Future, FutureItem } from '../live/future.ts';
 import type { Tours } from '../live/tours.ts';
 const TEXT = CITY.text ?? {};
 /** The signup belongs to the city's own address: a copy published somewhere else does not show it. */
@@ -309,13 +309,44 @@ export class App {
   }
   /** Whether the visitor asked to see the city to come, kept between visits. */
   wantsFuture() { return get('future', false) === true; }
+  /** Whether proposed buildings are shown among those to come; off unless the visitor turned them on. */
+  wantsProposed() { return get('futureProposed', false) === true; }
   /** Called once the engine is up: learn whether this city can show itself in a year. */
   learnYears() { void this.en.city.yearSpan().then((s) => { this.span = s; }); }
   private renderFuture() {
-    const f = this.hooks.future; if (!f?.models.length) return; const rising = f.models.filter((m) => m.s).length;
-    this.drawer.append(h('div', { class: 'dh' }, h('h2', {}, 'The city to come')),
-      this.sw('Show buildings that are approved or rising', f.on, (v) => { put('future', v); void f.show(v); }),
-      h('p', { class: 'quiet' }, `${f.models.length} buildings: ${f.models.length - rising} approved in blue, ${rising} under construction in amber. They stand among today's buildings, including any they will replace. ${f.credit}.`));
+    const f = this.hooks.future; if (!f || (!f.models.length && !f.items.length)) return;
+    const n = (s: number) => f.models.filter((m) => m.s === s).length, rising = n(1), proposed = n(2), shown = f.models.length - proposed;
+    this.drawer.append(h('div', { class: 'dh' }, h('h2', {}, 'The city to come')));
+    if (f.models.length) this.drawer.append(this.sw('Show buildings that are approved or rising', f.on, (v) => { put('future', v); void f.show(v); }),
+      ...(proposed ? [this.sw('Include proposed buildings', f.proposedOn, (v) => { put('futureProposed', v); f.setProposed(v); })] : []),
+      h('p', { class: 'quiet' }, `${shown} buildings: ${shown - rising} approved in blue, ${rising} under construction in amber.${proposed ? ` ${proposed} more proposed, in pale violet, when included: many will change or never be built.` : ''} They stand among today's buildings, including any they will replace. ${f.credit}.`));
+    if (f.items.length) this.drawer.append(this.futureList(f));
+  }
+  /** Which of the planned buildings and works the list shows. */
+  private futureFilter: 'all' | 'construction' | 'approved' | 'proposed' | 'planned' | 'study' | 'transit' = 'all';
+  /** The planned buildings and works, to browse: choosing one flies there and shows its layer. */
+  private futureList(f: Future) {
+    const FILTERS = [['all', 'All'], ['construction', 'Under construction'], ['approved', 'Approved'], ['proposed', 'Proposed'], ['planned', 'Planned'], ['study', 'Being studied'], ['transit', 'Transit']] as const;
+    const STATE: Record<string, string> = { construction: 'Under construction', approved: 'Approved', proposed: 'Proposed', planned: 'Planned', study: 'Being studied' };
+    const ok = (i: FutureItem) => this.futureFilter === 'all' || (this.futureFilter === 'transit' ? i.t === 'work' && !!i.routes?.length : i.state === this.futureFilter);
+    const here = FILTERS.filter(([k]) => k === 'all' || f.items.some((i) => (k === 'transit' ? i.t === 'work' && !!i.routes?.length : i.state === k)));
+    const go = (i: FutureItem) => {
+      if (i.x == null || i.z == null) return;
+      if (i.t === 'building') { put('future', true); void f.show(true); if (i.state === 'proposed' && !f.proposedOn) { put('futureProposed', true); f.setProposed(true); } }
+      else if (i.layer) { const l = LAYERS.find((x) => x.overlay === i.layer); if (l && !l.on) { l.on = true; this.layerChange(); } }
+      this.en.rig.flyTo({ x: i.x, z: i.z, dist: Math.min(9000, Math.max(900, (i.span ?? 0) * 1.4)), tilt: i.t === 'building' ? 48 : 40 }); this.renderTime();
+    };
+    const what = (i: FutureItem) => i.t === 'building' ? [STATE[i.state], i.height ? `${i.height} ft${i.heightFrom === 'stories' ? ' (estimated)' : ''}` : 'site only'].join(' · ') : [STATE[i.state], i.routes?.length ? i.routes.join(', ') : null, i.timing].filter(Boolean).join(' · ');
+    const rows = f.items.filter(ok).map((i) => h('details', { class: 'fut' },
+      h('summary', {}, h('span', {}, i.name), h('em', {}, what(i))),
+      i.summary ? h('p', {}, i.summary) : null,
+      h('p', { class: 'quiet' }, [i.t === 'work' ? (i.precision ? `Drawn as ${i.precision === 'schematic' ? 'a sketch of the corridor' : i.precision === 'design' ? 'designed' : 'an approximate line'}.` : 'Not on the map: no settled place yet.') : i.shape === 'plans' ? 'Shape from the plans.' : i.shape === 'site' ? 'Shown as the site only.' : 'Simple shape on the lot, not the design.', i.checked ? `Checked ${i.checked}.` : 'Not yet checked by a person.'].join(' ')),
+      h('div', { class: 'acts' }, i.x != null ? h('button', { class: 'pri', onclick: () => go(i) }, 'Go there') : null, safeUrl(i.link ?? undefined) ? h('a', { href: safeUrl(i.link ?? undefined), target: '_blank', rel: 'noopener noreferrer' }, 'Source') : null)));
+    const l = f.list!;
+    return h('div', {}, h('div', { class: 'dh' }, h('h2', {}, 'Planned buildings & works')),
+      h('div', { class: 'chips' }, ...here.map(([k, name]) => h('button', { class: this.futureFilter === k ? 'on' : '', onclick: () => { this.futureFilter = k; this.renderTime(); } }, name))),
+      h('div', { class: 'src fl' }, ...(rows.length ? rows : [h('p', { class: 'quiet' }, 'Nothing of that kind.')])),
+      h('p', { class: 'quiet' }, `${l.checked ? `Last checked ${l.checked}.` : 'Not yet checked by a person.'} Listed ${l.built}.${l.preview ? ' Preview: includes entries no one has checked.' : ''} Dates are the agencies' own and often move.`));
   }
   /** While a map of the past is on the ground, say which and whose it is, with a way back. */
   private pastNote() {
