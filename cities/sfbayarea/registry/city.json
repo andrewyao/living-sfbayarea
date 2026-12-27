@@ -1,0 +1,48 @@
+[
+ {
+  "id": "usgs-lidar-sf",
+  "name": "USGS 3DEP LiDAR point cloud, San Francisco 2023",
+  "provider": "USGS via AWS Open Data",
+  "category": "Geodata",
+  "docs": "https://registry.opendata.aws/usgs-lidar/",
+  "endpoint": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/CA_SanFrancisco_1_B23/ept.json",
+  "dataType": "LAZ point cloud (EPT)",
+  "coverage": "San Francisco",
+  "updateFrequency": "One survey",
+  "license": "Public domain",
+  "tested": {
+   "at": "2026-12-27",
+   "result": "About 13,000 files read to a point every 1.3 m. Median difference from mapped heights 1.0 m over 6,000 buildings"
+  },
+  "limitations": "Buildings finished after the survey keep the mapped height. Roofs narrower than about 8 m may read as flat.",
+  "auth": "None",
+  "pricing": "Free",
+  "rateLimit": "None published",
+  "observedLatency": null,
+  "class": "static",
+  "status": "baked"
+ },
+ {
+  "id": "usda-naip-sf",
+  "name": "NAIP aerial photographs, 2024",
+  "provider": "USDA via Microsoft Planetary Computer",
+  "category": "Geodata",
+  "docs": "https://planetarycomputer.microsoft.com/dataset/naip",
+  "endpoint": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/naip",
+  "dataType": "Aerial photographs, 0.6 m",
+  "coverage": "San Francisco",
+  "updateFrequency": "Every two years",
+  "license": "Public domain",
+  "tested": {
+   "at": "2026-12-27",
+   "result": "12 photographs from May 2024 cover the window"
+  },
+  "limitations": "Used for the color of roofs up to 60 m. Taller roofs lean away from their footprint in the photographs.",
+  "auth": "None",
+  "pricing": "Free",
+  "rateLimit": "None published",
+  "observedLatency": null,
+  "class": "static",
+  "status": "baked"
+ }
+]
