@@ -1,0 +1,165 @@
+{
+  "about": "The planned buildings the map may show. A person fills in 'checked' after confirming an entry against the city's records; the bake leaves out anything unchecked unless asked for a preview (--all). Drafted December 27, 2026 from the SF Development Pipeline (draft.py) and the Planning records linked from each entry.",
+  "projects": [
+    {
+      "id": "469-stevenson", "name": "469 Stevenson Street", "status": "approved", "statusDate": "2023-04-20",
+      "case": "2017-014833PRJ", "parcels": ["3704045"], "homes": 495, "sqft": null,
+      "heightFt": 274, "stories": 27, "heightFrom": "published",
+      "shapeFrom": "plans", "geometry": "geometry/469-stevenson.geojson",
+      "geometrySource": "https://citypln-m-extnl.sfgov.org/Commissions/CPC/4_20_2023/Commission%20Packet/2017-014833PRJ.pdf#page=212",
+      "revision": "2023-03-29 Exhibit B, sheets 2.005, 3.212, 3.227 and 3.401",
+      "replaces": "A surface parking lot",
+      "link": "https://citypln-m-extnl.sfgov.org/Commissions/Agenda_or_Minutes/20230420_cal_min.pdf#page=15",
+      "source": "SF Planning Commission, motion 21308", "note": "Simplified from the dimensions on the approved plans, not traced. 290 ft to the rooftop screen.", "checked": null
+    },
+    {
+      "id": "transbay-parcel-f", "name": "Transbay Parcel F, 542-550 Howard Street", "status": "approved", "statusDate": "2020-01-09",
+      "case": "2016-013312PRJ", "parcels": ["3721016", "3721135", "3721136", "3721138"], "homes": 165, "sqft": null,
+      "heightFt": 750, "stories": 61, "heightFrom": "published",
+      "shapeFrom": "parcel", "geometry": null,
+      "geometrySource": "https://commissions.sfplanning.org/cpcpackets/2016-013312DNXCUAOFAVARSHDPCAMAPGPA_DRAFT.pdf#page=384",
+      "revision": "2019-12-20 Exhibit B", "replaces": "Surface parking",
+      "link": "https://sfplanning.s3.amazonaws.com/commissions/cpcpackets/20200109_cal_min.pdf#page=9",
+      "source": "SF Planning Commission, action 20616", "note": "The plans keep a public passageway through the site, which this simple shape fills. 800 ft to the top of the crown.", "checked": null
+    },
+    {
+      "id": "524-530-howard", "name": "524 & 530 Howard Street", "status": "approved", "statusDate": "2024-06-18",
+      "case": "2023-010883PRJ", "parcels": ["3721013", "3721014"], "homes": 672, "sqft": null,
+      "heightFt": 795, "stories": 72, "heightFrom": "published",
+      "shapeFrom": "parcel", "geometry": null, "geometrySource": null, "revision": null,
+      "replaces": "A surface parking lot and a four-story commercial building",
+      "link": "https://sfplanninggis.org/pim/?search=2023-010883PRJ",
+      "source": "SF Development Pipeline, planning description", "note": "About 844 ft with rooftop features.", "checked": null
+    },
+    {
+      "id": "536-mission", "name": "536 Mission Street", "status": "approved", "statusDate": "2026-09-10",
+      "case": "2025-007507PRJ", "parcels": ["3708098"], "homes": 370, "sqft": 556224,
+      "heightFt": null, "stories": 46, "heightFrom": "none",
+      "shapeFrom": "site", "geometry": null, "geometrySource": null, "revision": null,
+      "replaces": "The seven-story Golden Gate University building",
+      "link": "https://sfplanninggis.org/pim/?search=2025-007507PRJ",
+      "source": "SF Development Pipeline, planning description", "note": "Two versions are approved: 700 ft (office) or 650 ft (office and homes). Shown as the site until one is chosen.", "checked": null
+    },
+    {
+      "id": "620-folsom", "name": "620 Folsom Street", "status": "proposed", "statusDate": "2022-11-10",
+      "case": "2022-009434PRJ", "parcels": ["3735010"], "homes": 826, "sqft": null,
+      "heightFt": 640, "stories": 62, "heightFrom": "published",
+      "shapeFrom": "parcel", "geometry": null, "geometrySource": null, "revision": null,
+      "replaces": "A three-story office building",
+      "link": "https://sfplanninggis.org/pim/?search=2022-009434PRJ",
+      "source": "SF Development Pipeline, planning description", "note": "The building permit application says 65 stories.", "checked": null
+    },
+    {
+      "id": "88-bluxome", "name": "88 Bluxome Street", "status": "approved", "statusDate": "2025-12-12",
+      "case": "2025-004642PRJ", "parcels": ["3786037"], "homes": 1500, "sqft": null,
+      "heightFt": null, "stories": null, "heightFrom": "none",
+      "shapeFrom": "site", "geometry": null, "geometrySource": null, "revision": null, "replaces": "The Bay Club tennis and fitness club",
+      "link": "https://sfplanning.org/sites/default/files/resources/2026-04/2025_Housing_Inventory.pdf",
+      "source": "SF Planning 2025 Housing Inventory, Appendix A, Table A-3.1", "note": "Two towers of 599 ft and 528 ft. Shown as the site until plans for this version are found.", "checked": null
+    },
+    {
+      "id": "transbay-block-4", "name": "Transbay Block 4, 200 Main Street", "status": "proposed", "statusDate": "2022-03-30",
+      "case": "2018-015785PRJ", "parcels": ["3739010"], "homes": 681, "sqft": null,
+      "heightFt": 501, "stories": 47, "heightFrom": "published",
+      "shapeFrom": "parcel", "geometry": null, "geometrySource": null, "revision": null, "replaces": null,
+      "link": "https://sfplanninggis.org/pim/?search=2018-015785PRJ",
+      "source": "SF Development Pipeline, planning description", "note": "A building permit on the block is for a separate 16-story building.", "checked": null
+    },
+    {
+      "id": "38-8th", "name": "38 8th Street", "status": "proposed", "statusDate": "2026-09-25",
+      "case": "2026-007478PRJ", "parcels": ["3701005"], "homes": 288, "sqft": null,
+      "heightFt": null, "stories": 40, "heightFrom": "stories",
+      "shapeFrom": "parcel", "geometry": null, "geometrySource": null, "revision": null, "replaces": "A surface parking lot",
+      "link": "https://sfplanninggis.org/pim/?search=2026-007478PRJ",
+      "source": "SF Development Pipeline, planning description", "note": "433 ft 10 in to the top of the mechanical penthouse.", "checked": null
+    },
+    {
+      "id": "655-4th", "name": "655 4th Street", "status": "approved", "statusDate": "2019-06-10",
+      "case": "2022-011490PRJ", "parcels": ["3787028"], "homes": 1096, "sqft": 9745,
+      "heightFt": null, "stories": null, "heightFrom": "none",
+      "shapeFrom": "site", "geometry": null, "geometrySource": null, "revision": null, "replaces": "Three buildings and parking lots",
+      "link": "https://sfplanninggis.org/pim/?search=2022-011490PRJ",
+      "source": "SF Development Pipeline, planning description", "note": "One building that reads as two towers, about 380 ft and 400 ft. Shown as the site until the towers are drawn from the plans.", "checked": null
+    },
+    {
+      "id": "395-3rd", "name": "395 3rd Street", "status": "approved", "statusDate": "2021-12-20",
+      "case": "2021-003762PRJ", "parcels": ["3750086"], "homes": 524, "sqft": 4500,
+      "heightFt": 347, "stories": 35, "heightFrom": "published",
+      "shapeFrom": "parcel", "geometry": null, "geometrySource": null, "revision": null, "replaces": "A surface parking lot",
+      "link": "https://sfplanninggis.org/pim/?search=2021-003762PRJ",
+      "source": "SF Development Pipeline, planning description and building permit", "note": null, "checked": null
+    },
+    {
+      "id": "360-5th", "name": "360 5th Street", "status": "proposed", "statusDate": "2026-02-10",
+      "case": "2025-007399PRJ", "parcels": ["3753059"], "homes": 272, "sqft": null,
+      "heightFt": 257, "stories": 21, "heightFrom": "published",
+      "shapeFrom": "site", "geometry": null, "geometrySource": null, "revision": null, "replaces": null,
+      "link": "https://sfplanninggis.org/pim/?search=2025-007399PRJ",
+      "source": "SF Development Pipeline, planning description", "note": "A 257 ft building on 5th Street with two three-story wings. The listed parcel is not the whole site, so only the site is shown.", "checked": null
+    },
+    {
+      "id": "505-brannan", "name": "505 Brannan Street", "status": "approved", "statusDate": "2023-12-14",
+      "case": "2015-009704PRJ", "parcels": ["3786038"], "homes": null, "sqft": 295697,
+      "heightFt": 240, "stories": null, "heightFrom": "published",
+      "shapeFrom": "site", "geometry": null, "geometrySource": null, "revision": null, "replaces": null,
+      "link": "https://sfplanninggis.org/pim/?search=2015-009704PRJ",
+      "source": "SF Development Pipeline, planning description", "note": "Eleven office floors above an existing six-story building, 240 ft in all. Shown as the site.", "checked": null
+    },
+    {
+      "id": "490-brannan", "name": "490 Brannan Street", "status": "proposed", "statusDate": "2022-11-22",
+      "case": "2020-005610PRJ", "parcels": ["3776025"], "homes": null, "sqft": 286097,
+      "heightFt": 185, "stories": 12, "heightFrom": "published",
+      "shapeFrom": "parcel", "geometry": null, "geometrySource": null, "revision": null, "replaces": "A commercial building and a surface parking lot",
+      "link": "https://sfplanninggis.org/pim/?search=2020-005610PRJ",
+      "source": "SF Development Pipeline, planning description", "note": "The plans keep a 30 ft public alley along the east side, which this simple shape fills.", "checked": null
+    },
+    {
+      "id": "160-freelon", "name": "160 Freelon Street (639 Bryant Street)", "status": "construction", "statusDate": "2025-07-15",
+      "case": "2022-008873PRJ", "parcels": ["3777052"], "homes": 85, "sqft": null,
+      "heightFt": null, "stories": 9, "heightFrom": "stories",
+      "shapeFrom": "parcel", "geometry": null, "geometrySource": null, "revision": null, "replaces": null,
+      "link": "https://sfyimby.com/2026/01/concrete-rising-at-160-freelon-street-in-soma-san-francisco.html",
+      "source": "SF Development Pipeline and building permit", "note": "The press gives 95 ft.", "checked": null
+    },
+    {
+      "id": "967-mission", "name": "967 Mission Street", "status": "construction", "statusDate": "2025-10-27",
+      "case": "2023-009146PRJ", "parcels": ["3725086"], "homes": 95, "sqft": null,
+      "heightFt": null, "stories": 9, "heightFrom": "stories",
+      "shapeFrom": "parcel", "geometry": null, "geometrySource": null, "revision": null, "replaces": null,
+      "link": "https://sfplanninggis.org/pim/?search=2023-009146PRJ",
+      "source": "SF Development Pipeline and building permit", "note": null, "checked": null
+    },
+    {
+      "id": "300-de-haro", "name": "300 De Haro Street", "status": "construction", "statusDate": "2025-06-24",
+      "case": "2024-005784PRJ", "parcels": ["3956008"], "homes": 425, "sqft": 6236,
+      "heightFt": null, "stories": 11, "heightFrom": "stories",
+      "shapeFrom": "parcel", "geometry": null, "geometrySource": null, "revision": null, "replaces": null,
+      "link": "https://sfplanninggis.org/pim/?search=2024-005784PRJ",
+      "source": "SF Development Pipeline and building permit", "note": null, "checked": null
+    },
+    {
+      "id": "1401-folsom", "name": "1401 Folsom Street", "status": "approved", "statusDate": "2024-07-17",
+      "case": "2022-007030PRJ", "parcels": ["3520001"], "homes": 94, "sqft": 1895,
+      "heightFt": 126, "stories": 9, "heightFrom": "published",
+      "shapeFrom": "parcel", "geometry": null, "geometrySource": null, "revision": null, "replaces": null,
+      "link": "https://sfplanninggis.org/pim/?search=2022-007030PRJ",
+      "source": "SF Development Pipeline, planning description", "note": "The building permit says 10 stories.", "checked": null
+    },
+    {
+      "id": "77-beale-50-main", "name": "77 Beale Street and 50 Main Street", "status": "proposed", "statusDate": "2025-07-14",
+      "case": "2021-012562PRJ", "parcels": ["3711013"], "homes": 437, "sqft": null,
+      "heightFt": null, "stories": null, "heightFrom": "none",
+      "shapeFrom": "site", "geometry": null, "geometrySource": null, "revision": null, "replaces": "The office building at 77 Beale Street",
+      "link": "https://sfplanninggis.org/pim/?search=2021-012562PRJ",
+      "source": "SF Development Pipeline, planning description", "note": "A tower of up to 1,225 ft plus a 75 ft crown, with variants under environmental review. Shown as the site.", "checked": null
+    },
+    {
+      "id": "flower-mart", "name": "Flower Mart", "status": "proposed", "statusDate": null,
+      "case": "2026-000246PRX", "parcels": ["3778047"], "homes": 3532, "sqft": 1593616,
+      "heightFt": null, "stories": null, "heightFrom": "none",
+      "shapeFrom": "site", "geometry": null, "geometrySource": null, "revision": null, "replaces": "The San Francisco Flower Mart",
+      "link": "https://sfplanninggis.org/pim/?search=2026-000246PRX",
+      "source": "SF Development Pipeline", "note": "A whole district with several buildings. Shown as one site.", "checked": null
+    }
+  ]
+}
