@@ -39,6 +39,8 @@ A tile holds at most 5,200 trees, so dense forest is thinned. In San Francisco, 
 
 A treetop over 18 m tall within 6 m of a building at least 12 m tall and near its height is dropped, because tower edges split laser pulses as leaves do. Downtown San Francisco is kept clear of trees (`noTrees` in `city.json`).
 
+Pointed and flat-topped conifers are drawn as firs: boughs in a spiral up a trunk, each carrying crossed sprays of needles, after the Christmas tree in lightandxmas. From about 550 m they become three ragged tiers. Of the unnamed trees over 12 m, one in seven is taken for a conifer (`splitFirs` in `web/src/engine/trees.ts`).
+
 Elsewhere species are not known, so three trees in four, picked at random, keep their leaves all year (`look.evergreen` in `city.json`). That is the evergreen share of San Francisco's street trees in the [2004 USDA analysis](https://research.fs.usda.gov/treesearch/45986). [Hayward's city trees](https://www.hayward-ca.gov/sites/default/files/Urban%20Forest%20Resource%20Analysis.pdf) are nearer half.
 
 ## What is not measured
