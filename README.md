@@ -70,13 +70,21 @@ Google's 3D Tiles and Street View are not used: [their terms](https://cloud.goog
 
 ## San Francisco to come
 
-The time panel has a slider for the years ahead. It draws the city's large planned projects as plain blocks. Most stand on their own lot; a project on several lots names only one, so its block is spread over neighboring lots and marked as an estimate. The city publishes each project's stage but no finish date, so every year is an estimate from the stage and size; the assumptions are in one table at the top of `cities/sfbayarea/bake/pipeline.py`. Heights come from the project's description, or are estimated and marked so. The largest master plans are listed, not drawn. Nothing outside San Francisco is covered yet.
+The time panel has a slider for the years ahead. It draws the city's large planned projects as plain blocks. Most stand on their own lot; a project on several lots names only one, so its block is spread over neighboring lots and marked as an estimate. The city publishes each project's stage but no finish date, so every year is an estimate from the stage and size; the assumptions are in one table at the top of `cities/sfbayarea/bake/pipeline.py`. Heights come from the project's description, or are estimated and marked so. For the projects in `cities/sfbayarea/planned/projects.json`, researched one by one by [barrybecker4](https://github.com/barrybecker4), the height, lots and source come from there instead, and 469 Stevenson Street is drawn from its approved plans. The largest master plans are listed, not drawn. Nothing outside San Francisco is covered yet.
 
 The pipeline is published every quarter. After the map is baked, build or refresh this layer on its own (delete `.geo/sfbayarea/future` first to fetch a new quarter):
 
 ```sh
 CITY=sfbayarea .geo/venv-world/bin/python cities/sfbayarea/bake/future.py .geo/sfbayarea web/public/city
 ```
+
+Below the slider is a list of planned transit and street works, also by barrybecker4, with lines on the map for those that have a settled place. It comes from `cities/sfbayarea/planned/works.json`:
+
+```sh
+CITY=sfbayarea .geo/venv-world/bin/python cities/sfbayarea/bake/planned.py web/public/city
+```
+
+Only works with a date in `checked` are baked: fill it in after confirming an entry against its links. Add `--all` to preview the rest on your own computer.
 
 ## Test and publish
 

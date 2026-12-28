@@ -1,0 +1,147 @@
+{
+ "type": "FeatureCollection",
+ "properties": {
+  "id": "469-stevenson",
+  "method": "dimensions",
+  "source": "https://citypln-m-extnl.sfgov.org/Commissions/CPC/4_20_2023/Commission%20Packet/2017-014833PRJ.pdf#page=212",
+  "revision": "2023-03-29 Exhibit B (April 20, 2023 hearing packet)",
+  "note": "Simplified from the dimensions on the approved plans, not traced. The base is drawn as the whole lot; its centre recess on Stevenson Street from level 2 and the rooftop screen (to 290 ft) and elevator overrun (to 296 ft) are not drawn. Frame: lot 3704045, Stevenson Street frontage along the north-west edge, Sixth Street side to the south-west."
+ },
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "bottomFt": 0,
+    "topFt": 67,
+    "levels": "1-6",
+    "sheet": "2.005 site plan (PDF p. 208); 3.401 section (p. 222)",
+    "outline": "lot 3704045"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.409069369,
+       37.781711093
+      ],
+      [
+       -122.409191673,
+       37.781808219
+      ],
+      [
+       -122.40918432,
+       37.781814033
+      ],
+      [
+       -122.409239601,
+       37.781857934
+      ],
+      [
+       -122.409294882,
+       37.781901835
+      ],
+      [
+       -122.409358832,
+       37.781952618
+      ],
+      [
+       -122.408871215,
+       37.782339383
+      ],
+      [
+       -122.408695953,
+       37.782200202
+      ],
+      [
+       -122.408512497,
+       37.782054512
+      ],
+      [
+       -122.409008216,
+       37.78166253
+      ],
+      [
+       -122.409069369,
+       37.781711093
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "bottomFt": 67,
+    "topFt": 262,
+    "levels": "7-26",
+    "sheet": "3.212 typical plan (p. 216); 3.401 section (p. 222)",
+    "outline": "18 ft 6 in from the south-west lot line, 155 ft 4 in wide; 39 ft 8 in back from Stevenson Street to the Jessie Street line"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.409216506,
+       37.781911516
+      ],
+      [
+       -122.408836425,
+       37.782213144
+      ],
+      [
+       -122.408578688,
+       37.782008607
+      ],
+      [
+       -122.408958768,
+       37.781706979
+      ],
+      [
+       -122.409216506,
+       37.781911516
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "bottomFt": 262,
+    "topFt": 274,
+    "levels": "27",
+    "sheet": "3.227 level 27 plan (p. 217); 3.401 section (p. 222)",
+    "outline": "30 ft 2 in from the south-west lot line, 132 ft wide; 50 ft back from Stevenson Street, 84 ft 8 in deep"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.409162674,
+       37.781914105
+      ],
+      [
+       -122.408839687,
+       37.782170424
+      ],
+      [
+       -122.408632519,
+       37.782006018
+      ],
+      [
+       -122.408955506,
+       37.781749699
+      ],
+      [
+       -122.409162674,
+       37.781914105
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}

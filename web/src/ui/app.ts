@@ -20,6 +20,7 @@ import { recordOf, type BuildingRecord, type RecordsMeta } from '../live/records
 import { railCard } from './rail-card.ts';
 import type { PastMaps } from '../live/pastmaps.ts';
 import type { Future } from '../live/future.ts';
+import type { Work } from '../live/overlays.ts';
 import type { Tours } from '../live/tours.ts';
 const TEXT = CITY.text ?? {};
 /** The signup belongs to the city's own address: a copy published somewhere else does not show it. */
@@ -36,7 +37,7 @@ const get = (k: string, d: any) => { try { return JSON.parse(localStorage.getIte
 
 export class App {
   root = document.getElementById('ui')!; sel: Sel | null = null; private online = typeof navigator === 'undefined' || navigator.onLine; private panel = h('aside', { class: 'panel', hidden: true, 'aria-label': 'Details' }); private drawer = h('section', { class: 'drawer', hidden: true }); private open = ''; private feedEl = h('ol', { class: 'feed' }); private clockEl = h('span', { class: 'clock' }); private dateEl = h('span', { class: 'date' }); private wxEl = h('span', { class: 'wx' }); private status = h('button', { class: 'status', title: 'Data sources', onclick: () => this.toggle('sources') }); private bar = h('div', { class: 'tbar' }); private toast = h('div', { class: 'toast', role: 'status' }); poi: Poi[] = []; streets: [string, number, number][] = []; hoods: { n: string; x: number; y: number; a: number; r: [number, number][] }[] = []; ambient = false; private feedOpen: boolean = get('feed', innerWidth > 760 && innerHeight > 520); private panelT = 0; private lastPanel = ''; notify: boolean = get('notify', false); hood: string | null = null;
-  constructor(private en: Engine, private live: Live, private fleet: Fleet, private world: World, private clock: Clock, private hooks: { radar: () => void; drawHood: (r: [number, number][] | null) => void; plain: (on: boolean) => void; photo: (on: boolean) => void; overlays?: () => void; past?: PastMaps; future?: Future; tours?: Tours }) {
+  constructor(private en: Engine, private live: Live, private fleet: Fleet, private world: World, private clock: Clock, private hooks: { radar: () => void; drawHood: (r: [number, number][] | null) => void; plain: (on: boolean) => void; photo: (on: boolean) => void; overlays?: () => void; works?: () => Work[]; past?: PastMaps; future?: Future; tours?: Tours }) {
     this.opts = new DisplayOptions(en, this.panel);
     const btn = (id: string, icon: string, label: string, shortcut = '', fn?: () => void) => h('button', { class: 'ib', id: 'b-' + id, 'aria-label': shortcut ? `${label} (${shortcut})` : label, ...(shortcut ? { 'aria-keyshortcuts': shortcut } : {}), onclick: fn ?? (() => this.toggle(id)) }, svg(icon), h('span', { class: 'tip', role: 'tooltip' }, label, shortcut ? h('kbd', {}, shortcut) : null));
     this.root.append(h('header', { class: 'mast' }, h('h1', {}, CITY.title), CITY.by ? h('p', { class: 'by' }, 'by ', CITY.by.url ? this.a(CITY.by.name, CITY.by.url) : CITY.by.name) : null, h('p', {}, this.clockEl, this.dateEl), h('p', {}, this.wxEl)),
@@ -283,7 +284,7 @@ export class App {
   hoodAt(x: number, z: number) { return this.hoods.find((d) => this.poly(d.r, x, -z))?.n ?? null; } private inHood(lon: number, lat: number) { const d = this.hoods.find((q) => q.n === this.hood); return !!d && this.poly(d.r, toX(lon), -toZ(lat)); }
   private nearName() { const p = this.en.rig.goal; let b = 'View', bd = 1e9; for (const q of this.poi) if (q.w) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; b = q.n; } } return this.hoodAt(p.x, p.z) && bd > 500 ? this.hoodAt(p.x, p.z)! : b; }
   // ------------------------------------------------------------ time
-  private renderTime() { this.renderClock(); this.renderYear(); this.renderPast(); this.renderFuture(); }
+  private renderTime() { this.renderClock(); this.renderYear(); this.renderPast(); this.renderFuture(); this.renderWorks(); }
   // ---- one control for the city in a year: what stood then, on the map of the time; past today, what is to come
   /** null is now; a number is a past year; Infinity is what is approved or rising. */
   private year: number | null = null; private span: { from: number; to: number } | null = null; private playing: ReturnType<typeof setInterval> | null = null; private yearEls: { inp: HTMLInputElement; label: HTMLElement } | null = null;
@@ -311,7 +312,7 @@ export class App {
   wantsFuture() { return get('future', false) === true; }
   /** Called once the engine is up: learn whether this city can show itself in a year. */
   learnYears() { void this.en.city.yearSpan().then((s) => { this.span = s; }); }
-  /** The buildings to come are listed after the page opens: a time panel already open must gain them. */
+  /** The buildings and works to come are listed after the page opens: a time panel already open must gain them. */
   futureKnown() { if (this.open === 'time') this.renderTime(); }
   private renderFuture() {
     const f = this.hooks.future; if (!f?.models.length) return; if (f.span) { this.renderYearsToCome(f, f.span); return; } const rising = f.models.filter((m) => m.s).length;
@@ -339,6 +340,26 @@ export class App {
       h('p', { class: 'quiet' }, `San Francisco’s large projects as plain blocks. No one publishes finish dates: each year is guessed from the project’s stage and size, and some heights and footprints are estimates. Many will change or never be built. Buildings they replace still show. ${f.credit}.`));
     if (f.plans.length) this.drawer.append(h('div', { class: 'dh' }, h('h2', {}, 'Large plans, not drawn')), h('p', { class: 'quiet' }, 'Homes still to come on sites without a building for each lot.'),
       h('ul', { class: 'res plans' }, ...f.plans.map((p) => h('li', {}, h('button', { onclick: () => this.en.rig.flyTo({ x: p.x, z: p.z, dist: 2600, tilt: 40 }) }, h('span', {}, p.n), h('span', {}, `${n(p.homes)} homes`))))));
+  }
+  private worksShown: 'all' | Work['state'] | 'transit' = 'all';
+  /** Planned transit and street works, to browse: choosing one flies there and shows its layer. */
+  private renderWorks() {
+    const all = this.hooks.works?.() ?? []; if (!all.length) return;
+    const STATE = { construction: 'Under construction', planned: 'Planned', study: 'Being studied' }, DRAWN: Record<string, string> = { schematic: 'a sketch of the corridor', design: 'designed' };
+    const FILTERS = [['all', 'All'], ['construction', STATE.construction], ['planned', STATE.planned], ['study', STATE.study], ['transit', 'Transit']] as const;
+    const has = (w: Work, k: typeof this.worksShown) => k === 'all' || (k === 'transit' ? w.routes.length > 0 : w.state === k);
+    const go = (w: Work) => {
+      const l = LAYERS.find((x) => x.overlay === w.layer); if (l && !l.on) { l.on = true; this.layerChange(); }
+      this.en.rig.flyTo({ x: w.x!, z: w.z!, dist: Math.min(9000, Math.max(900, (w.span ?? 0) * 1.4)), tilt: 40 });
+    };
+    this.drawer.append(h('div', { class: 'dh' }, h('h2', {}, 'Planned transit & streets')),
+      h('div', { class: 'chips' }, ...FILTERS.filter(([k]) => all.some((w) => has(w, k))).map(([k, name]) => h('button', { class: this.worksShown === k ? 'on' : '', onclick: () => { this.worksShown = k; this.renderTime(); } }, name))),
+      h('div', { class: 'src fl' }, ...all.filter((w) => has(w, this.worksShown)).map((w) => h('details', {},
+        h('summary', {}, h('span', {}, w.name), h('em', {}, [STATE[w.state], w.routes.join(', '), w.timing].filter(Boolean).join(' · '))),
+        h('p', {}, w.summary),
+        h('p', { class: 'quiet' }, `${w.layer ? `Drawn as ${DRAWN[w.precision ?? ''] ?? 'an approximate line'}.` : 'Not on the map: no settled place yet.'} ${w.checked ? `Checked ${w.checked}.` : 'Not yet checked by a person.'}`),
+        h('div', { class: 'acts' }, w.x != null ? h('button', { class: 'pri', onclick: () => go(w) }, 'Go there') : null, safeUrl(w.link ?? undefined) ? h('a', { href: safeUrl(w.link ?? undefined), target: '_blank', rel: 'noopener noreferrer' }, 'Source') : null)))),
+      h('p', { class: 'quiet' }, 'Dates are the agencies’ own and often move.'));
   }
   private ahead: { timer: ReturnType<typeof setInterval>; done: () => void } | null = null;
   private stopAhead() { if (this.ahead) { clearInterval(this.ahead.timer); this.ahead.done(); this.ahead = null; } }
