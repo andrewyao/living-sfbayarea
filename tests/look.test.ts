@@ -34,6 +34,7 @@ describe('city look', () => {
     expect(() => check({ ...base(), look: { grade: { sat: 3 } } }, 'dc')).toThrow(/look.grade.sat/);
     expect(() => check({ ...base(), look: { grade: { warm: [2, 1, 1] } } }, 'dc')).toThrow(/look.grade.warm/);
     expect(() => check({ ...base(), look: { grade: { haze: 0 } } }, 'dc')).toThrow(/look.grade.haze/);
+    expect(() => check({ ...base(), look: { evergreen: 75 } }, 'dc')).toThrow(/look.evergreen/);
     expect(check({ ...base(), look: { grade: { sat: 1.1 } } }, 'dc').look?.grade?.sat).toBe(1.1);
   });
 });

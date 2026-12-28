@@ -2,7 +2,7 @@
 # The worldwide recipe: any place from OpenStreetMap, Overture Maps and open elevation tiles.
 # Run through `npm run bake` (tools/bake.sh), which sets CITY, ROOT, G (downloads) and OUT (tiles).
 # Needs: uv (or python3.12 + pip), curl, 1 to 2 GB of disk, about 4 GB of memory, 5 to 15 minutes. A city with "lidar.surveys"
-# also reads its point clouds once: for the Bay Area about 140 GB over the network, 7 GB kept, and 16 GB of memory.
+# also reads its point clouds once: for the Bay Area about 180 GB over the network, 13 GB kept, and 16 GB of memory.
 # cities/<CITY>/bake.json must name an OpenStreetMap extract that covers the place:
 #   { "osm": "https://download.geofabrik.de/north-america/us/washington-latest.osm.pbf", "gtfs": ["https://.../gtfs.zip"] }
 set -e

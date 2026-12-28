@@ -24,7 +24,7 @@ npm run dev              # http://localhost:5173
 
 Set `CITY=sfbayarea` before you bake or run anything: the code defaults to a different city without it.
 
-There is no ready-made tile pack to download, so the bake is required. It fetches OpenStreetMap, Overture Maps, elevation, LiDAR, aerial photographs and BART schedule data, and writes the tiles to `web/public/city`. The first bake reads about 140 GB of LiDAR over the network, which takes an hour or more. It keeps only a summary: about 16 GB of disk in `.geo`, reused by later bakes. Without them the server starts but the map is empty.
+There is no ready-made tile pack to download, so the bake is required. It fetches OpenStreetMap, Overture Maps, elevation, LiDAR, aerial photographs and BART schedule data, and writes the tiles to `web/public/city`. The first bake reads about 180 GB of LiDAR over the network, which takes an hour or more. It keeps only a summary: about 13 GB of disk in `.geo`, reused by later bakes. Without them the server starts but the map is empty.
 
 To run the map without live feeds, use `DISABLE_ADAPTERS=. npm run dev`.
 

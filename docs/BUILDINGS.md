@@ -29,7 +29,7 @@ A survey's height outranks the map's, with one exception. When the map lists 35 
 
 A cell is canopy when its laser pulses came back as several echoes and the photograph's near-infrared shows plants there. Each treetop becomes one tree. The Santa Clara survey labels its plants, so the method was tested there with the labels hidden: it found 96% of the canopy cells.
 
-A tile holds at most 5,200 trees, so dense forest is thinned. Species are not known.
+A tile holds at most 5,200 trees, so dense forest is thinned. Species are not known, so three trees in four, picked at random, keep their leaves all year (`look.evergreen` in `city.json`). That is the evergreen share of San Francisco's street trees in the [2004 USDA analysis](https://research.fs.usda.gov/treesearch/45986). [Hayward's city trees](https://www.hayward-ca.gov/sites/default/files/Urban%20Forest%20Resource%20Analysis.pdf) are nearer half.
 
 ## What is not measured
 
