@@ -144,6 +144,10 @@
       ["USDA NAIP", "https://planetarycomputer.microsoft.com/dataset/naip"],
       " aerial photographs. San Francisco street tree species: ",
       ["SF Public Works", "https://data.sf.gov/d/tkzw-k3nq"],
+      ". Planned buildings in San Francisco: ",
+      ["San Francisco Planning", "https://data.sf.gov/d/6jgi-cpb4"],
+      " and ",
+      ["city parcels", "https://data.sf.gov/d/acdm-wktn"],
       ". Neighborhoods: ",
       ["DataSF", "https://data.sf.gov/"],
       " and US Census Bureau. BART lines: ",
@@ -213,7 +217,7 @@
     "radiusMi": 45,
     "npsParks": ["goga", "safr", "alca", "prsf", "rori", "jomu"]
   },
-  "products": { "future": false, "tours": false, "past": false, "overlays": false, "years": false, "photo": true },
+  "products": { "future": true, "tours": false, "past": false, "overlays": false, "years": false, "photo": true },
   "labels": {
     "water": [
       ["San Francisco Bay", 2202, 3885, 60],

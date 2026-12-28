@@ -140,3 +140,14 @@ A **Tour** button in the toolbar runs one continuous, narrated flight set in `ci
 - **Nothing is faked.** A ride step picks the nearest real vehicle that fits its rule (kind, height, speed, distance). If none fits, the step is skipped, not filled with a made-up one. Boats are shown moored when they are moored.
 - **Summer.** The tour shows summer leaves and a late-June sun at the same hour, so shadows are short. The season step blends from that to snow; the tour puts the real season and light back when it ends.
 - **The video.** `node tools/dev/tour-film.mjs [out.mp4] [fps]` records live data first, then renders the tour frame by frame on a virtual clock, with a drawn cursor clicking Tour. Videos go in `demo/` (ignored by git). On a Mac the dev browser now uses Metal: ANGLE's GL path fell back to SwiftShader at about one frame a second.
+
+## San Francisco to come (Dec 28, 2026)
+
+The Bay Area's time panel has a slider for the years ahead, from San Francisco's Development Pipeline (`cities/sfbayarea/bake/`). The city gives a stage, homes and one lot for each project, but no finish date, height or outline.
+
+- **Years are guesses**, from one table in `pipeline.py`: 2 years left when under construction, 3 with a permit issued, 5 with one filed or approved, 7 when approved by Planning, 9 when filed. A project of 200 homes or more takes 1 more, and one that has not moved in 5 years takes 3 more. The slider ends at the last year this gives, 2038.
+- **Heights** come from the description. When the planning and permit texts disagree (18 projects), a height in feet that fits either wins, then the text for the project's stage. The rest are as tall as the zoning allows, and taller only where homes would not fit, because state density law lets housing pass the limit.
+- **Outlines.** A home is taken as 1,100 sq ft with its share of halls. A building that needs less than its lot is a smaller block on it. One that needs over twice its lot (20 projects) is taken to stand on several lots and is spread over its block. The card says when a height or outline is estimated.
+- **Left out:** work on existing buildings, approvals untouched for 20 years, and work whose description says it ended. Several records on one lot, or at one address, count once.
+- **Master plans** (Candlestick, Treasure Island, Parkmerced and 16 more) are listed with their homes and not drawn, except for phases that have their own lot.
+- **Not done:** hiding the buildings a project will replace, shadows, and the other Bay Area cities.
