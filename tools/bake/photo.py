@@ -2,7 +2,8 @@
 bake.json "photo": the tiles to cover, [west, south, east, north], both ends included; or true for all of them.
 
   photo.py PHOTO_DIR OUT     write OUT/photo/near/{x}_{y}.webp (4 km square, 2 m a pixel), OUT/photo/far/{x}_{y}.webp
-                             (16 km, 8 m a pixel) and OUT/photo/meta.json, which lists them. No photograph is transparent."""
+                             (16 km, 8 m a pixel), OUT/photo/all.webp (the whole map, 32 m)
+                             and OUT/photo/meta.json, which lists them. No photograph is transparent."""
 import concurrent.futures as cf, hashlib, io, json, os, re, shutil, sys
 import numpy as np
 from PIL import Image
@@ -60,7 +61,11 @@ def main(src, out):
             names.append([X, Y]); seen.update(h.encode()); n = small.shape[0]; q = FAR // NEAR
             big = far.setdefault((X // q, Y // q), np.zeros((q * n, q * n, 4), 'u1')); r, c = (q - 1 - Y % q) * n, X % q * n; big[r:r + n, c:c + n] = small
     for (X, Y), a in far.items(): open(f'{out}/far/{X}_{Y}.webp', 'wb').write(webp(a, 80))
-    json.dump(dict(v=seen.hexdigest()[:10], near=names, far=[list(k) for k in far]), open(f'{out}/meta.json', 'w'), separators=(',', ':'))
+    x0, y0 = (min(k[i] for k in far) for i in (0, 1)); side = max(max(k[i] for k in far) - o for i, o in ((0, x0), (1, y0))) + 1; n = FAR * PX // 16
+    whole = np.zeros((side * n, side * n, 4), 'u1')
+    for (X, Y), a in far.items(): r, c = (side - 1 - Y + y0) * n, (X - x0) * n; whole[r:r + n, c:c + n] = quarter(a)
+    open(f'{out}/all.webp', 'wb').write(webp(whole, 80))
+    json.dump(dict(v=seen.hexdigest()[:10], near=names, far=[list(k) for k in far], all=[x0 * FAR, y0 * FAR, side * FAR]), open(f'{out}/meta.json', 'w'), separators=(',', ':'))
     size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(out) for f in fs)
     print(f'photo: {len(names)} near and {len(far)} far images, {size / 1e6:.0f} MB')
 

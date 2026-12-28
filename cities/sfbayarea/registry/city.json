@@ -37,7 +37,7 @@
    "at": "2026-12-27",
    "result": "174 photographs from 2024 cover every land tile"
   },
-  "limitations": "Colors roofs up to 60 m, confirms which LiDAR cells are plants, and covers the ground in the Photo view (San Francisco only, 2 m a pixel). Taller roofs lean away from their footprint.",
+  "limitations": "Colors roofs up to 60 m, confirms which LiDAR cells are plants, and covers the ground in the Photo view (2 m a pixel). Taller roofs lean away from their footprint.",
   "auth": "None",
   "pricing": "Free",
   "rateLimit": "None published",
