@@ -311,6 +311,8 @@ export class App {
   wantsFuture() { return get('future', false) === true; }
   /** Called once the engine is up: learn whether this city can show itself in a year. */
   learnYears() { void this.en.city.yearSpan().then((s) => { this.span = s; }); }
+  /** The buildings to come are listed after the page opens: a time panel already open must gain them. */
+  futureKnown() { if (this.open === 'time') this.renderTime(); }
   private renderFuture() {
     const f = this.hooks.future; if (!f?.models.length) return; if (f.span) { this.renderYearsToCome(f, f.span); return; } const rising = f.models.filter((m) => m.s).length;
     this.drawer.append(h('div', { class: 'dh' }, h('h2', {}, 'The city to come')),
