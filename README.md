@@ -24,7 +24,7 @@ npm run dev              # http://localhost:5173
 
 Set `CITY=sfbayarea` before you bake or run anything: the code defaults to a different city without it.
 
-There is no ready-made tile pack to download, so the bake is required. It fetches OpenStreetMap, Overture Maps, elevation, San Francisco LiDAR, aerial photographs and BART schedule data, and writes the tiles to `web/public/city`. The downloads take about 10 GB of disk, most of it LiDAR, and are kept in `.geo` for the next bake. Without them the server starts but the map is empty.
+There is no ready-made tile pack to download, so the bake is required. It fetches OpenStreetMap, Overture Maps, elevation, LiDAR, aerial photographs and BART schedule data, and writes the tiles to `web/public/city`. The first bake reads about 140 GB of LiDAR over the network, which takes an hour or more. It keeps only a summary: about 16 GB of disk in `.geo`, reused by later bakes. Without them the server starts but the map is empty.
 
 To run the map without live feeds, use `DISABLE_ADAPTERS=. npm run dev`.
 
@@ -62,9 +62,9 @@ Muni’s schedule file is a separate download. Read and accept the [SFMTA GTFS l
 | `cities/sfbayarea/areas.geojson` | Neighborhood and city outlines |
 | `deploy/cloudflare/` | The Worker that serves live ships and weather |
 
-## How the buildings are made
+## How the buildings and trees are made
 
-Footprints come from OpenStreetMap and Overture. A tower mapped in pieces is built from those pieces. In San Francisco, the 2023 USGS LiDAR survey gives each roof its height and shape (flat, pitched, or stepped; about 4 in 10 pitched roofs, mostly on narrow row houses, still read as flat), and 2024 aerial photographs give roofs up to 60 m their color. Walls and windows are drawn, not photographed. Elsewhere, roofs are estimated.
+Footprints come from OpenStreetMap and Overture. A tower mapped in pieces is built from those pieces. USGS LiDAR surveys, flown from 2018 to 2023, give each roof its height and shape (flat, pitched, or stepped) and each tree its place and height. Aerial photographs from 2024 give roofs up to 60 m their color. Walls and windows are drawn, not photographed. [docs/BUILDINGS.md](docs/BUILDINGS.md) says how it works and how accurate it is.
 
 Google's 3D Tiles and Street View are not used: [their terms](https://cloud.google.com/maps-platform/terms) do not allow building models from them or showing Street View beside another map.
 
@@ -82,8 +82,8 @@ Publishing needs access to the site's Cloudflare account.
 ## Data credits
 
 - **Map:** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL) and [Overture Maps Foundation](https://overturemaps.org/)
-- **San Francisco building heights and roof shapes:** [USGS 3DEP LiDAR](https://www.usgs.gov/3d-elevation-program), 2023 survey (public domain)
-- **San Francisco roof colors:** [USDA NAIP](https://planetarycomputer.microsoft.com/dataset/naip) aerial photographs, 2024 (public domain)
+- **Building heights, roof shapes and trees:** [USGS 3DEP LiDAR](https://www.usgs.gov/3d-elevation-program), surveys from 2018 to 2023 (public domain)
+- **Roof colors:** [USDA NAIP](https://planetarycomputer.microsoft.com/dataset/naip) aerial photographs, 2024 (public domain)
 - **Neighborhoods:** [DataSF](https://data.sf.gov/) and US Census Bureau
 - **BART lines and arrival predictions:** [BART](https://www.bart.gov/schedules/developers)
 - **Muni:** [SFMTA](https://www.sfmta.com/) schedules and [511.org](https://511.org/open-data/transit) vehicle positions

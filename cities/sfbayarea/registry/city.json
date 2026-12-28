@@ -1,14 +1,14 @@
 [
  {
-  "id": "usgs-lidar-sf",
-  "name": "USGS 3DEP LiDAR point cloud, San Francisco 2023",
+  "id": "usgs-lidar",
+  "name": "USGS 3DEP LiDAR point clouds",
   "provider": "USGS via AWS Open Data",
   "category": "Geodata",
   "docs": "https://registry.opendata.aws/usgs-lidar/",
-  "endpoint": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/CA_SanFrancisco_1_B23/ept.json",
+  "endpoint": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/",
   "dataType": "LAZ point cloud (EPT)",
-  "coverage": "San Francisco",
-  "updateFrequency": "One survey",
+  "coverage": "The whole map, from eleven surveys",
+  "updateFrequency": "A survey every few years",
   "license": "Public domain",
   "tested": {
    "at": "2026-12-27",
@@ -23,14 +23,14 @@
   "status": "baked"
  },
  {
-  "id": "usda-naip-sf",
+  "id": "usda-naip",
   "name": "NAIP aerial photographs, 2024",
   "provider": "USDA via Microsoft Planetary Computer",
   "category": "Geodata",
   "docs": "https://planetarycomputer.microsoft.com/dataset/naip",
   "endpoint": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/naip",
   "dataType": "Aerial photographs, 0.6 m",
-  "coverage": "San Francisco",
+  "coverage": "The whole map",
   "updateFrequency": "Every two years",
   "license": "Public domain",
   "tested": {

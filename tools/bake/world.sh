@@ -1,7 +1,8 @@
 #!/bin/sh
 # The worldwide recipe: any place from OpenStreetMap, Overture Maps and open elevation tiles.
 # Run through `npm run bake` (tools/bake.sh), which sets CITY, ROOT, G (downloads) and OUT (tiles).
-# Needs: uv (or python3.12 + pip), curl, 1 to 2 GB of disk, about 4 GB of memory, 5 to 15 minutes.
+# Needs: uv (or python3.12 + pip), curl, 1 to 2 GB of disk, about 4 GB of memory, 5 to 15 minutes. A city with "lidar.surveys"
+# also reads its point clouds once: for the Bay Area about 140 GB over the network, 7 GB kept, and 16 GB of memory.
 # cities/<CITY>/bake.json must name an OpenStreetMap extract that covers the place:
 #   { "osm": "https://download.geofabrik.de/north-america/us/washington-latest.osm.pbf", "gtfs": ["https://.../gtfs.zip"] }
 set -e
@@ -19,10 +20,11 @@ i=0; cfg gtfs | while read -r u; do [ -n "$u" ] || continue; get "$u" "$G/misc/g
 [ -s "$G/overture/water.parquet" ] || "$PY" $B/fetch_overture.py "$G/overture"
 [ -s "$G/osm/layers.pkl" ] || "$PY" $B/osm_extract.py "$G/osm/region.osm.pbf" "$G/osm/layers.pkl"
 [ -s "$G/ras/dtm10f.npy" ] || "$PY" $B/fill_dtm.py "$G/ras"
-if "$PY" -c "import json,sys; sys.exit(not (json.load(open('$C/bake.json')).get('lidar') or {}).get('ept'))"; then
-  [ -s "$G/ras/hag2.npy" ] && [ -s "$G/ras/top2.npy" ] || { uv pip install -q --python "$PY" -r $B/requirements.txt; "$PY" $B/fetch_ept.py "$G/ept" "$G/ras"; }
+if "$PY" -c "import json,sys; sys.exit(not (json.load(open('$C/bake.json')).get('lidar') or {}).get('surveys'))"; then
+  [ -s "$G/land.json" ] || "$PY" $B/land_tiles.py "$G/overture" "$G/land.json"
+  uv pip install -q --python "$PY" -r $B/requirements.txt; "$PY" $B/fetch_ept.py "$G/lidar" "$G/land.json"
+  [ -z "$(cfg roofColour)" ] || "$PY" $B/fetch_naip.py "$G/photo" "$G/land.json"
 fi
-if [ -n "$(cfg roofColour)" ] && [ ! -s "$G/ras/naip2.npz" ]; then "$PY" $B/fetch_naip.py "$G/ras"; fi
 "$PY" $B/bake.py "$G" "$OUT"
 "$PY" $B/shore.py "$G" "$OUT"
 "$PY" $B/shapes.py "$G" "$OUT"

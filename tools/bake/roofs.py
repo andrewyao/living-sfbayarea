@@ -4,14 +4,15 @@ Shape is judged on absolute elevation (top2.npy). Height above ground alone woul
 tilted, because the ground under it is."""
 import os
 from dataclasses import dataclass
+from functools import lru_cache
 import numpy as np, shapely
 from rasterio.features import rasterize, shapes
 from rasterio.transform import Affine
 from scipy import ndimage
 from blend import roof_height
 
-RES = 2
-EMPTY_HAG, EMPTY_TOP, TOP_OFFSET = 65535, 0, 1000      # top2: decimetres + 1000, 0 where nothing was measured
+RES = 1                              # metres: the survey's cells
+TILE, TOP_OFFSET = 1000, 1000        # as fetch_ept.py writes them
 
 
 @dataclass(frozen=True)
@@ -37,12 +38,11 @@ def shape_of(z, inside, xy, foot, axes):
     """The roof form for a building, or None when the survey does not see one.
     z: heights over the building's own mean ground (NaN where unmeasured); inside: cells of the footprint;
     xy: function from (row, column) arrays to local metres; axes: (centre, long unit vector, long side, short side)."""
-    m = inside & np.isfinite(z); v = z[m]
-    h = roof_height(v, foot.area)
-    if h is None or len(v) < 6 or len(v) < .4 * inside.sum(): return None if h is None else Flat(h)
-    if foot.area < 500 and axes is not None:
-        g = gable_fit(v, np.column_stack(xy(*np.nonzero(m))), axes, foot)
-        if g: return g
+    m = inside & np.isfinite(z); small = foot.area < 500 and axes is not None
+    if small: clean, falls = surface(np.where(m, z, np.nan)); smooth = m & clean; m = m if smooth.sum() < max(6, .2 * inside.sum()) else smooth | (m & (z < np.percentile(z[smooth], 98)))       # not the tree over it
+    v = z[m]; h = roof_height(v, foot.area)
+    if h is None or len(v) < 6 or len(v) < .2 * inside.sum(): return None if h is None else Flat(h)
+    if small and falls is not None: return ridge(v, np.column_stack(xy(*np.nonzero(m))), axes, falls) or Flat(h)
     if foot.area >= 250:
         s = steps(np.where(m, z, np.nan), foot, xy)
         if s: return s
@@ -50,20 +50,35 @@ def shape_of(z, inside, xy, foot, axes):
     return Flat(float(np.percentile(v, 65)) if np.percentile(v, 65) > 2.6 else h)
 
 
-def gable_fit(v, pts, axes, foot):
-    """A pitched roof: height falls evenly away from a ridge (tried along both axes), or rises inward from every wall.
+_AT = np.array([[k, r, 1] for r in (-1, 0, 1) for k in (-1, 0, 1)], 'f8')
+def surface(z, share=.45):
+    """(Which cells lie on a clean surface, as roofs do and leaves do not; how the roof falls if most of it is sloping:
+    (n, 2) rise over run to the east and north at each sloping cell, else None). Fits a plane to every cell and its neighbours and counts the clean, tilted ones,
+    so an L-shaped or cross-gabled house counts as much as a plain one. The share was set on San Francisco's and Santa
+    Clara's mapped roof shapes; docs/BUILDINGS.md has the scores there and on the surveys it was not set on."""
+    z = np.pad(z, 1, constant_values=np.nan); mid = np.nanmedian(z)
+    with np.errstate(invalid='ignore'): z = np.where((z < mid - 4) | (z > mid + 5), np.nan, z)
+    near = np.stack([np.roll(z, (-int(r), -int(k)), (0, 1)) for k, r, _ in _AT]); ok = np.isfinite(near); use = np.isfinite(z) & (ok.sum(0) >= 6)
+    if use.sum() < 4: return np.zeros(np.subtract(z.shape, 2), bool), None
+    q, w = np.nan_to_num(near[:, use]), ok[:, use].astype('f8')
+    fit = np.linalg.solve(np.einsum('qi,qj,qc->cij', _AT, _AT, w) + np.eye(3) * 1e-6, np.einsum('qi,qc->ci', _AT, q * w)[..., None])[..., 0]
+    off = np.sqrt((((q - _AT @ fit.T) ** 2) * w).sum(0) / w.sum(0)); slope = np.hypot(fit[:, 0], fit[:, 1])
+    on = (off < .3) & (slope > .18) & (slope < 1.5)
+    clean = np.zeros(z.shape, bool); clean[use] = (off < .3) & (slope < 1.5)
+    return clean[1:-1, 1:-1], np.column_stack([fit[on, 0], -fit[on, 1]]) if on.mean() > share else None
 
-    The limits come from the San Francisco roofs whose shape is in OpenStreetMap: they find about 6 in 10 of the pitched
-    ones and misread about 1 flat roof in 20. In 2 m cells a row house is only three or four cells wide."""
-    c, u, a, b = axes; w = np.array([-u[1], u[0]]); best = None
-    if len(v) < 8: return None
-    lo, hi = np.percentile(v, [4, 96]); q = np.clip(v, lo, hi); var = q.var()
-    if hi - lo < .8: return None
-    inward = shapely.distance(shapely.points(pts), foot.exterior)
-    for d, half, across, hip in ((np.abs((pts - c) @ w), b / 2, False, False), (np.abs((pts - c) @ u), a / 2, True, False), (-inward, b / 2, False, True)):
-        s, k = np.polyfit(d, q, 1); r2 = 1 - ((q - (s * d + k)) ** 2).mean() / var; ridge = k - s * half if hip else k; rise = min(-s * half, ridge - 2.2)
-        if r2 > .3 and .12 < -s < 1.6 and rise > .5 and (best is None or r2 > best[0] + (.05 if hip else 0)): best = r2, Gable(float(ridge), float(rise), across, hip)
-    return best[1] if best else None
+
+def ridge(v, pts, axes, falls):
+    """The ridge roof nearest to a pitched one. The ridge runs across the way most of the roof falls, and the rise comes from
+    its slope, not from the lowest cells, which may be a porch or a garage."""
+    c, u, a, b = axes; w = np.array([-u[1], u[0]]); lo, hi = (float(q) for q in np.percentile(v, [6, 97]))
+    long, short = np.abs(falls @ u), np.abs(falls @ w); across = bool((long > short).mean() > .5); ends = (short > long) if across else (long > short)
+    along, off, A, B = ((pts - c) @ w, np.abs((pts - c) @ u), b, a) if across else ((pts - c) @ u, np.abs((pts - c) @ w), a, b)
+    # hipped: the ridge drops toward its ends, and part of the roof falls that way
+    top = off < max(1, .15 * B); end, core = top & (np.abs(along) > A / 2 - max(2, .22 * B)), top & (np.abs(along) < A / 4)
+    drop = np.median(v[core]) - np.median(v[end]) if end.sum() > 1 and core.sum() > 1 else 0
+    rise = min(float(np.median(np.hypot(*falls[~ends].T))) * B / 2, hi - lo + .5, hi - 2.2)
+    return Gable(hi, rise, across, bool(drop > .2 * max(hi - lo, .3) and ends.mean() > .1)) if rise > .4 else None
 
 
 def steps(z, foot, xy):
@@ -96,43 +111,79 @@ def steps(z, foot, xy):
     return Steps(level[0], tuple(blocks)) if blocks else None
 
 
-class Survey:
-    """The rasters of fetch_ept.py, read a building at a time."""
-    def __init__(s, ras, gx0, n_end):
-        s.hag = np.load(ras + '/hag2.npy', mmap_mode='r'); s.top = np.load(ras + '/top2.npy', mmap_mode='r'); s.gx0, s.n_end = gx0, n_end
-    @staticmethod
-    def open(ras, gx0, n_end): return Survey(ras, gx0, n_end) if os.path.exists(ras + '/top2.npy') else None
-    def roof(s, g, axes):
-        a, b, c, d = g.bounds; c0, r0 = max(0, int((a - s.gx0) // RES)), max(0, int((s.n_end - d) // RES))
-        win = slice(r0, int((s.n_end - b) // RES) + 1), slice(c0, int((c - s.gx0) // RES) + 1)
-        hag, top = s.hag[win], s.top[win]; seen = (hag != EMPTY_HAG) & (top != EMPTY_TOP)
-        if not seen.any(): return None
-        x0, n1 = s.gx0 + c0 * RES, s.n_end - r0 * RES; inner = g.buffer(-1.0)
-        inside = rasterize([(g if inner.is_empty else inner, 1)], out_shape=hag.shape, transform=Affine(RES, 0, x0, 0, -RES, n1), dtype='u1').astype(bool)
-        m = inside & seen
-        if not m.any(): return None
-        elev = (top.astype('f8') - TOP_OFFSET) / 10; ground = np.mean(elev[m] - hag[m] / 10.0)
-        return shape_of(np.where(seen, elev - ground, np.nan), inside, lambda r, k: (x0 + (np.asarray(k) + .5) * RES, n1 - (np.asarray(r) + .5) * RES), g, axes)
+class Tiles:
+    """A folder of {x}_{y}.npz files, one per 1 km tile, read a window at a time. Rows run south from the north edge."""
+    CELLS = {}           # layer: (cell size in metres, trailing shape)
+    def __init__(s, path): s.path = path; s.tile = lru_cache(maxsize=12)(s._tile)
+    @classmethod
+    def open(cls, path): return cls(path) if os.path.isdir(path) else None
+    def _tile(s, tx, ty):
+        p = f'{s.path}/{tx}_{ty}.npz'
+        if not os.path.exists(p): return None
+        with np.load(p) as d: return {k: d[k] for k in s.CELLS} if all(k in d for k in s.CELLS) else None
+    def raw(s, a, b, c, d):
+        """Layers over a box snapped out to whole 4 m cells, zero where there is no tile, with its west and north edges."""
+        x0, x1, n0, n1 = int(a // 4) * 4, int(-(-c // 4)) * 4, int(b // 4) * 4, int(-(-d // 4)) * 4
+        out = {k: np.zeros(((n1 - n0) // r, (x1 - x0) // r, *more), 'u2') for k, (r, more) in s.CELLS.items()}
+        for tx in range(x0 // TILE, (x1 - 1) // TILE + 1):
+            for ty in range(n0 // TILE, (n1 - 1) // TILE + 1):
+                t = s.tile(tx, ty)
+                if t is None: continue
+                p, q = max(x0, tx * TILE), min(x1, (tx + 1) * TILE); u, v = max(n0, ty * TILE), min(n1, (ty + 1) * TILE); north = (ty + 1) * TILE
+                for k, o in out.items():
+                    r = s.CELLS[k][0]
+                    o[(n1 - v) // r:(n1 - u) // r, (p - x0) // r:(q - x0) // r] = t[k][(north - v) // r:(north - u) // r, (p - tx * TILE) // r:(q - tx * TILE) // r]
+        return out, float(x0), float(n1)
 
 
-class Colours:
-    """Roof colours from fetch_naip.py, as the byte per channel the shader reads for albedo. (0, 0, 0) is no sample."""
-    MAX_H = 60.0      # the photographs lean: a taller roof is not over its own footprint
+class Survey(Tiles):
+    """The LiDAR tiles of fetch_ept.py."""
+    CELLS = {'roof': (1, ()), 'canopy': (1, ()), 'n': (1, ()), 'leaf': (1, ()), 'ground': (4, ())}
+    def window(s, a, b, c, d):
+        """The same with elevations in metres, NaN where unmeasured, and the ground in 1 m cells like the rest."""
+        out, x0, n1 = s.raw(a, b, c, d)
+        for k in ('roof', 'canopy', 'ground'): out[k] = np.where(out[k] > 0, (out[k].astype('f4') - TOP_OFFSET) / 10, np.nan)
+        out['ground'] = np.repeat(np.repeat(out['ground'], 4, 0), 4, 1)
+        return out, x0, n1
+    def roof(s, g, axes, leaves=None):
+        """The form of a footprint's roof, or None when the survey does not see it. leaves: (cells of canopy, west edge,
+        north edge) from trees.canopy; a house mostly under trees is left to the map."""
+        w, x0, n1 = s.window(*g.bounds); z = w['roof'].astype('f8')
+        if not np.isfinite(z).any(): return None
+        if leaves is not None:
+            on, wx, nn = leaves; r, c = int(nn - n1), int(x0 - wx); rr, cc = slice(max(r, 0), min(r + z.shape[0], on.shape[0])), slice(max(c, 0), min(c + z.shape[1], on.shape[1]))
+            if rr.stop > rr.start and cc.stop > cc.start: at = slice(rr.start - r, rr.stop - r), slice(cc.start - c, cc.stop - c); z[at] = np.where(on[rr, cc], np.nan, z[at])
+        with np.errstate(invalid='ignore'): z = np.where(w['canopy'] > z + 1, np.nan, z)       # branches hang over it
+        inside = cells_of(g, .7, z.shape, x0, n1, 1)
+        if (inside & np.isfinite(z)).sum() < .25 * inside.sum() or not np.isfinite(w['ground'][inside]).any(): return None
+        return shape_of(z - float(np.nanmean(w['ground'][inside])), inside, lambda r, k: (x0 + (np.asarray(k) + .5) * RES, n1 - (np.asarray(r) + .5) * RES), g, axes)
+
+
+def cells_of(g, inset, shape, x0, n1, res):
+    """The cells whose middle is inside a footprint, a little in from its walls."""
+    inner = g.buffer(-inset)
+    return rasterize([(g if inner.is_empty else inner, 1)], out_shape=shape, transform=Affine(res, 0, x0, 0, -res, n1), dtype='u1').astype(bool)
+
+
+class Colours(Tiles):
+    """Roof colours from the photographs of fetch_naip.py, as the byte per channel the shader reads for albedo. (0, 0, 0) is no sample."""
+    CELLS = {'rgbn': (2, (4,))}
+    MAX_H = 60.0         # the photographs lean: a taller roof is not over its own footprint
     NONE = (0, 0, 0)
-    def __init__(s, path, survey=None):
-        d = np.load(path); s.rgb, s.x0, s.n1 = d['rgb'], float(d['x0']), float(d['n1'])
-        px = s.rgb[::5, ::5]; on = px.any(2)
-        if survey:       # judge brightness against other roofs, not against the bay and the parks
-            r0, c0 = int((survey.n_end - s.n1) / RES), int((s.x0 - survey.gx0) / RES); up = survey.hag[r0:r0 + s.rgb.shape[0], c0:c0 + s.rgb.shape[1]][::5, ::5]; on &= (up > 30) & (up < 600)
-        s.mid = float(np.median(linear(px[on]).mean(1)))
-    @staticmethod
-    def open(ras, survey=None): return Colours(ras + '/naip2.npz', survey) if os.path.exists(ras + '/naip2.npz') else None
+    mid = .3             # what a middling roof reflects in the photographs; see calibrate
+    def calibrate(s, survey, tiles):
+        """Judge brightness against other roofs, not against the bay and the parks, from a sample of built-up tiles."""
+        got = []
+        for tx, ty in tiles:
+            a, t = s._tile(tx, ty), survey._tile(tx, ty)
+            if a is None or t is None: continue
+            ground = np.repeat(np.repeat(t['ground'], 2, 0), 2, 1).astype(int); up = t['roof'][::2, ::2].astype(int) - ground; hard = (up > 30) & (up < 600) & (t['leaf'][::2, ::2] == 0)
+            got.append(a['rgbn'][hard & a['rgbn'][..., :3].any(2)][::7, :3])
+        if got: s.mid = float(np.median(linear(np.concatenate(got)).mean(1)))
     def of(s, g, h):
-        a, b, c, d = g.bounds; H, W = s.rgb.shape[:2]
-        if h > s.MAX_H or a < s.x0 or d > s.n1 or c >= s.x0 + W * RES or b <= s.n1 - H * RES: return s.NONE
-        c0, r0 = int((a - s.x0) // RES), int((s.n1 - d) // RES); win = s.rgb[r0:int((s.n1 - b) // RES) + 1, c0:int((c - s.x0) // RES) + 1]; inner = g.buffer(-1.0)
-        m = rasterize([(g if inner.is_empty else inner, 1)], out_shape=win.shape[:2], transform=Affine(RES, 0, s.x0 + c0 * RES, 0, -RES, s.n1 - r0 * RES), dtype='u1').astype(bool) & win.any(2)
-        return albedo(win[m], s.mid)
+        if h > s.MAX_H: return s.NONE
+        w, x0, n1 = s.raw(*g.bounds); px = w['rgbn'][..., :3]
+        return albedo(px[cells_of(g, 1.0, px.shape[:2], x0, n1, 2) & px.any(2)], s.mid)
 
 
 def linear(v): return (np.asarray(v, 'f8') / 255) ** 2.2

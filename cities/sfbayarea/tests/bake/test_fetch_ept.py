@@ -1,4 +1,4 @@
-"""Gridding of a point cloud: which echoes count as a roof, and where the ground under one comes from."""
+"""Gridding of a point cloud: which echoes count as hard or as leaves, and where the ground under a roof comes from."""
 import os, sys, unittest
 from pathlib import Path
 import numpy as np
@@ -6,28 +6,34 @@ os.environ['CITY'] = 'sfbayarea'
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'tools' / 'bake'))
 import fetch_ept as E
 
-WIN = (0.0, 40.0, 40.0, 40.0)
-
 
 def scene(points):
-    x, n, z, cls, ret = (np.array(c, 'f8') for c in zip(*points))
-    cr, hi, cg, sm, ct = E.grid(x, n, z, cls, ret, WIN)
-    top = np.full(400, -np.inf); top[cr] = hi; tot = np.zeros(100); tot[cg] = sm; cnt = np.zeros(100, 'i8'); cnt[cg] = ct
-    return E.above_ground(top.reshape(20, 20), tot.reshape(10, 10), cnt.reshape(10, 10))
+    g = E.Grid(0, 40, 40, 40); g.add(*(np.array(c, 'f8') for c in zip(*points))); return g.layers()
 
 
 def ground(z=50): return [(x + .5, n + .5, z, 2, 1) for x in range(0, 40, 2) for n in range(0, 40, 2) if not (12 <= x < 28 and 12 <= n < 28)]
 
 
-class Gridding(unittest.TestCase):
-    def test_roof_is_measured_from_the_ground_around_it(self):
-        h, top = scene(ground() + [(20.5, 20.5, 62, 1, 1)])
-        self.assertEqual(h[int((40 - 20.5) // 2), 10], 120)     # decimetres
-        self.assertEqual(h[0, 0], 0); self.assertEqual((top[int((40 - 20.5) // 2), 10] - E.TOP_OFFSET) / 10, 62)
+ROW, COL = 19, 20       # the cell of a point at (20.5, 20.5)
+def metres(v): return (int(v) - E.TOP_OFFSET) / 10
 
-    def test_trees_and_noise_are_not_roofs(self):
-        h, _ = scene(ground() + [(20.5, 20.5, 70, 1, 3), (16.5, 20.5, 90, 18, 1), (24.5, 20.5, 20, 7, 1)])
-        self.assertTrue((h[6:14, 6:14] == E.EMPTY).all())
+
+class Gridding(unittest.TestCase):
+    def test_single_echo_is_a_roof_and_the_ground_reaches_under_it(self):
+        s = scene(ground() + [(20.5, 20.5, 62, 1, 1)])
+        self.assertEqual(metres(s['roof'][ROW, COL]), 62); self.assertEqual(s['canopy'][ROW, COL], 0); self.assertAlmostEqual(metres(s['ground'][ROW // 4, COL // 4]), 50, delta=.1)
+
+    def test_split_echo_is_leaves(self):
+        s = scene(ground() + [(20.5, 20.5, 70, 1, 3)])
+        self.assertEqual(s['roof'][ROW, COL], 0); self.assertEqual(metres(s['canopy'][ROW, COL]), 70); self.assertEqual(s['leaf'][ROW, COL], 1)
+
+    def test_a_label_outranks_the_echoes(self):
+        s = scene(ground() + [(20.5, 20.5, 60, E.BUILDING, 3), (24.5, 20.5, 60, 5, 1)])
+        self.assertEqual(metres(s['roof'][ROW, COL]), 60); self.assertEqual(metres(s['canopy'][ROW, COL + 4]), 60)
+
+    def test_noise_is_nothing(self):
+        s = scene(ground() + [(16.5, 20.5, 90, 18, 1), (24.5, 20.5, 20, 7, 1)])
+        self.assertFalse(s['roof'].any() or s['canopy'].any())
 
 
 if __name__ == '__main__': unittest.main()

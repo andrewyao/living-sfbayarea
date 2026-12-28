@@ -1,4 +1,4 @@
-"""Roof forms from synthetic 2 m height grids."""
+"""Roof forms from synthetic 1 m height grids."""
 import sys, unittest
 from pathlib import Path
 import numpy as np
@@ -9,7 +9,7 @@ from roofs import Colours, Flat, Gable, Steps, albedo, shape_of
 
 def roof(w, d, f, noise=.1):
     """The form of a w x d building whose height at (x, n) is f."""
-    c, r = np.meshgrid(np.arange(int(w / 2)), np.arange(int(d / 2))); xy = lambda r, k: ((np.asarray(k) + .5) * 2, d - (np.asarray(r) + .5) * 2)
+    c, r = np.meshgrid(np.arange(w), np.arange(d)); xy = lambda r, k: (np.asarray(k) + .5, d - np.asarray(r) - .5)
     x, n = xy(r, c); z = f(x, n) + np.random.default_rng(1).normal(0, noise, x.shape)
     long = np.array([1., 0]) if w >= d else np.array([0, 1.])
     return shape_of(z, np.ones(z.shape, bool), xy, box(0, 0, w, d), (np.array([w / 2, d / 2]), long, max(w, d), min(w, d)))
@@ -29,6 +29,19 @@ class Roofs(unittest.TestCase):
 
     def test_hip(self):
         f = roof(24, 14, lambda x, n: 6 + .5 * np.minimum(np.minimum(x, 24 - x), np.minimum(n, 14 - n))); self.assertIsInstance(f, Gable); self.assertTrue(f.hip); self.assertAlmostEqual(f.h, 9.5, delta=.5)
+
+    def test_an_l_shaped_house_with_two_ridges_is_pitched(self):
+        f = roof(20, 20, lambda x, n: np.where((x < 9) | (n < 9), 8 - .5 * np.minimum(np.where(x < 9, abs(x - 4.5), 99), np.where(n < 9, abs(n - 4.5), 99)), np.nan)); self.assertIsInstance(f, Gable); self.assertAlmostEqual(f.h, 8, delta=.5)
+
+    def test_a_low_porch_does_not_steepen_the_roof(self):
+        f = roof(20, 12, lambda x, n: np.where(x < 3, 3, 9 - .5 * abs(n - 6))); self.assertIsInstance(f, Gable); self.assertAlmostEqual(f.rise, 3, delta=.6)
+
+    def test_a_tree_over_the_roof_does_not_raise_it(self):
+        rough = np.random.default_rng(2).uniform(12, 18, (12, 20))
+        f = roof(20, 12, lambda x, n: np.where(x > 14, rough, 7 - .4 * abs(n - 6))); self.assertIsInstance(f, Gable); self.assertAlmostEqual(f.h, 7, delta=.5)
+
+    def test_a_narrow_row_house_gable_is_found(self):
+        f = roof(7, 16, lambda x, n: 9 - .6 * abs(x - 3.5)); self.assertIsInstance(f, Gable); self.assertFalse(f.across); self.assertFalse(f.hip)
 
     def test_tower_on_a_podium(self):
         f = roof(60, 40, lambda x, n: np.where(x < 24, 80, 15)); self.assertIsInstance(f, Steps); self.assertAlmostEqual(f.h, 15, delta=.3)

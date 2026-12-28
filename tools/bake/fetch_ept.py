@@ -1,26 +1,31 @@
-"""Height above ground from USGS 3DEP point clouds (AWS open data, public domain), for places with no ready-made raster.
-Which surveys comes from bake.json: "lidar": {"ept": ["CA_SanFrancisco_1_B23"], "depth": 7}.
+"""Roofs, canopy and ground from USGS 3DEP point clouds (AWS open data, public domain), in 1 m cells, a file per 1 km tile.
+bake.json: "lidar": {"surveys": [{"name": "CA_SanFrancisco_1_B23", "depth": 7}, ...]}, best first.
 
-  fetch_ept.py CACHE_DIR RAS_DIR     keep the point files in CACHE_DIR and write, in 2 m cells over the bake frame,
-    RAS_DIR/hag2.npy     height above ground, in the format of rasters.py
-    RAS_DIR/top2.npy     the elevation of the same surface: uint16 decimetres + 1000, 0 where nothing was measured
+  fetch_ept.py OUT_DIR TILES [--redo]     write OUT_DIR/{x}_{y}.npz for each tile of the JSON list TILES, skipping those there
 
-A survey is an octree of small LAZ files, each level twice as fine. Level 7 of the San Francisco one is a point every
-1.3 m. Files already in CACHE_DIR are not fetched again.
+A survey is an octree of small LAZ files, each level twice as fine; "depth" is the finest level read. The points are
+hundreds of gigabytes, so they are gridded as they arrive and never kept. Each tile comes from one survey: the first
+listed that covers it.
 
-The survey labels ground and noise but not roofs or trees. A roof sends back a single echo and a tree usually several,
-so heights come from single echoes only: most cells under trees stay empty instead of passing for a roof."""
-import json, os, sys, time, concurrent.futures as cf
+roof     u2  elevation of the highest point that looks like a hard surface (decimetres + 1000, 0 for none)
+canopy   u2  the same for points that look like leaves
+n, leaf  u1  points above ground in the cell, and how many of them look like leaves
+ground   u2  elevation of the ground in 4 m cells, carried in under buildings
+survey       which survey
+
+Santa Clara's survey labels buildings and plants. The others label only ground and noise, so there a pulse that came back
+as one echo counts as hard and one that came back as several counts as leaves. Roof edges and wires also split a pulse."""
+import collections, concurrent.futures as cf, io, json, os, sys, time
 import numpy as np
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
-from geo import CITY_DIR, TILE, TX0, TY0, TX1, TY1, GX0, GN0, fwd, inv
+from geo import CITY_DIR, TILE, fwd
 
 BASE = 'https://s3-us-west-2.amazonaws.com/usgs-lidar-public'
 R = 6378137.0
-RES, GRES = 2, 4                    # metres: roof cells, ground cells
-EMPTY = 65535
+RES, GRES = 1, 4                    # metres: surface cells, ground cells
 TOP_OFFSET = 1000
-X_END, N_END = (TX1 + 1) * TILE, (TY1 + 1) * TILE
+BLOCK, PAD = 4, 64                  # tiles fetched together, and the metres of ground read around them
+GROUND, NOISE, PLANT, BUILDING = (2, 9, 11), (7, 18), (3, 4, 5), 6
 
 
 def local(mx, my):
@@ -28,72 +33,85 @@ def local(mx, my):
     return fwd(np.degrees(np.asarray(mx) / R), np.degrees(2 * np.arctan(np.exp(np.asarray(my) / R)) - np.pi / 2))
 
 
-def grid(x, n, z, cls, returns, win):
-    """One file's share of the window (x0, n1, width m, height m): sparse (cell, highest roof) and (cell, sum, count) of ground."""
-    x0, n1, w, h = win
-    ok = (x >= x0) & (x < x0 + w) & (n > n1 - h) & (n <= n1) & (cls != 7) & (cls != 18)
-    x, n, z, cls, returns = x[ok], n[ok], z[ok], cls[ok], returns[ok]
-    def cell(res, m): return ((n1 - n[m]) // res).astype('i8') * int(w // res) + ((x[m] - x0) // res).astype('i8')
-    g = cls == 2; r = (returns == 1) & ~g
-    cg, ig = np.unique(cell(GRES, g), return_inverse=True); cr, ir = np.unique(cell(RES, r), return_inverse=True)
-    top = np.full(len(cr), -np.inf); np.maximum.at(top, ir, z[r])
-    return cr, top, cg, np.bincount(ig, z[g], len(cg)), np.bincount(ig, minlength=len(cg))
+class Grid:
+    """What the points of one window (x0, n1 = west and north edges) say about each cell."""
+    def __init__(s, x0, n1, w, h):
+        s.x0, s.n1, s.w, s.h = x0, n1, w, h; N = w * h // RES ** 2; G = w * h // GRES ** 2
+        s.roof, s.canopy = np.full(N, -np.inf, 'f4'), np.full(N, -np.inf, 'f4'); s.n, s.leaf = np.zeros(N, 'u4'), np.zeros(N, 'u4')
+        s.total, s.count = np.zeros(G), np.zeros(G, 'u4')
 
+    def add(s, x, n, z, cls, returns):
+        ok = (x >= s.x0) & (x < s.x0 + s.w) & (n > s.n1 - s.h) & (n <= s.n1) & ~np.isin(cls, NOISE)
+        x, n, z, cls, returns = x[ok], n[ok], z[ok], cls[ok], returns[ok]
+        def cell(res, m): return ((s.n1 - n[m]) // res).astype('i8') * (s.w // res) + ((x[m] - s.x0) // res).astype('i8')
+        g = np.isin(cls, GROUND); up = ~g; leaf = up & (np.isin(cls, PLANT) | ((cls != BUILDING) & (returns > 1))); hard = up & ~leaf
+        c = cell(GRES, g); np.add.at(s.total, c, z[g]); np.add.at(s.count, c, 1)       # only the cells a file touches: there are many small files
+        np.maximum.at(s.roof, cell(RES, hard), z[hard].astype('f4')); c = cell(RES, leaf); np.maximum.at(s.canopy, c, z[leaf].astype('f4'))
+        np.add.at(s.leaf, c, 1); np.add.at(s.n, cell(RES, up), 1)
 
-def read(path, win):
-    import laspy
-    p = laspy.read(path); x, n = local(p.x, p.y)
-    return grid(x, n, np.asarray(p.z), np.asarray(p.classification), np.asarray(p.number_of_returns), win)
+    def layers(s):
+        """The arrays of a tile file over the whole window, or None when the survey has no ground here."""
+        k = s.h // GRES, s.w // GRES; count = s.count.reshape(k)
+        if count.max() == 0: return None
+        ground = fill(s.total.reshape(k), count); under = np.repeat(np.repeat(ground, GRES // RES, 0), GRES // RES, 1)
+        def pack(top):
+            top = top.reshape(s.h // RES, s.w // RES)
+            with np.errstate(invalid='ignore'): ok = np.isfinite(top) & (top - under > -3) & (top - under < 400)
+            return np.where(ok, np.round(np.where(ok, top, 0) * 10) + TOP_OFFSET, 0).clip(0, 65535).astype('u2')
+        small = lambda a: np.minimum(a, 255).astype('u1').reshape(s.h // RES, s.w // RES)
+        return dict(roof=pack(s.roof), canopy=pack(s.canopy), n=small(s.n), leaf=small(s.leaf), ground=np.where(np.isfinite(ground), np.round(np.nan_to_num(ground) * 10) + TOP_OFFSET, 0).clip(0, 65535).astype('u2'))
 
 
 def fill(total, count):
     """Ground under buildings, from the ground around them: the finest blur that reaches each empty cell."""
     from scipy.ndimage import gaussian_filter
-    out = np.where(count > 0, total / np.maximum(count, 1), np.nan)
+    mean = np.where(count > 0, total / np.maximum(count, 1), 0).astype('f4'); out = np.where(count > 0, mean, np.nan); on = (count > 0).astype('f4')
     for s in (1, 2, 4, 8, 16, 32):
         gap = np.isnan(out)
         if not gap.any(): break
-        w = gaussian_filter((count > 0).astype('f4'), s, truncate=3); v = gaussian_filter(np.where(count > 0, total / np.maximum(count, 1), 0).astype('f4'), s, truncate=3)
+        w = gaussian_filter(on, s, truncate=3); v = gaussian_filter(mean, s, truncate=3)
         use = gap & (w > .02); out[use] = v[use] / w[use]
     return out
 
 
-def above_ground(top, total, count):
-    """(hag2, top2) for a window. A cell with ground and nothing on it is 0 above ground; one with neither is empty."""
-    ground = np.kron(fill(total, count), np.ones((GRES // RES,) * 2)); bare = np.kron(count > 0, np.ones((GRES // RES,) * 2, bool))
-    h = np.where(np.isfinite(top), top - ground, np.where(bare, 0, np.nan))
-    ok = np.isfinite(h) & (h > -3) & (h < 400)
-    h = np.where(ok, np.clip(h, 0, 400), 0)
-    return np.where(ok, np.round(h * 10), EMPTY).astype('u2'), np.where(ok, np.round((np.where(ok, ground, 0) + h) * 10) + TOP_OFFSET, 0).astype('u2')
-
-
-def nodes(survey, depth, get):
-    """Every file of the survey down to a level that touches the bake frame, and the window they cover."""
-    e = get(f'{BASE}/{survey}/ept.json').json(); b = e['bounds']; c = e['boundsConforming']
-    lo, hi = local(c[0], c[1]), local(c[3], c[4])
-    x0, x1 = max(GX0, np.floor(lo[0] / 100) * 100), min(X_END, np.ceil(hi[0] / 100) * 100)
-    n0, n1 = max(GN0, np.floor(lo[1] / 100) * 100), min(N_END, np.ceil(hi[1] / 100) * 100)
-    def touches(k):
-        d, i, j, _ = map(int, k.split('-')); s = (b[3] - b[0]) / 2 ** d
-        p, q = local(b[0] + i * s, b[1] + j * s), local(b[0] + (i + 1) * s, b[1] + (j + 1) * s)
-        return p[0] < x1 and q[0] > x0 and p[1] < n1 and q[1] > n0
-    found, todo, seen = set(), ['0-0-0-0'], {'0-0-0-0'}
-    with cf.ThreadPoolExecutor(24) as ex:
+class Index:
+    """Which files of a survey hold points for a window, read from its hierarchy pages as they are needed."""
+    def __init__(s, name, depth, get):
+        s.name, s.depth, s.get = name, depth, get; s.b = get(f'{BASE}/{name}/ept.json').json()['bounds']; s.pages = {}
+    def box(s, k):
+        d, i, j, _ = map(int, k.split('-')); q = (s.b[3] - s.b[0]) / 2 ** d
+        return *map(float, local(s.b[0] + i * q, s.b[1] + j * q)), *map(float, local(s.b[0] + (i + 1) * q, s.b[1] + (j + 1) * q))
+    def page(s, k):
+        if k not in s.pages: s.pages[k] = s.get(f'{BASE}/{s.name}/ept-hierarchy/{k}.json').json()
+        return s.pages[k]
+    def files(s, x0, n0, x1, n1, net):
+        """[(key, points, box)] down to the survey's depth."""
+        found, todo, seen = [], ['0-0-0-0'], {'0-0-0-0'}
         while todo:
             more = []
-            for page in ex.map(lambda k: get(f'{BASE}/{survey}/ept-hierarchy/{k}.json').json(), todo):
-                for k, n in page.items():
-                    if int(k.split('-')[0]) > depth or not touches(k): continue
-                    if n == -1 and k not in seen: seen.add(k); more.append(k)
-                    elif n > 0: found.add(k)
+            for p in net.map(s.page, todo):
+                for k, c in p.items():
+                    if c == 0 or int(k.split('-')[0]) > s.depth: continue
+                    b = s.box(k)
+                    if not (b[0] < x1 and b[2] > x0 and b[1] < n1 and b[3] > n0): continue
+                    if c > 0: found.append((k, c, b))
+                    elif k not in seen: seen.add(k); more.append(k)
             todo = more
-    return sorted(found), (float(x0), float(n1), float(x1 - x0), float(n1 - n0))
+        return found
 
 
-def main(cache, ras):
+def covered(files, tx, ty, depth):
+    """How much of a tile a survey reaches, from its files at the finest levels (0 to 1)."""
+    on = np.zeros((20, 20), bool); c = (np.arange(20) + .5) * TILE / 20
+    for k, _, b in files:
+        if int(k.split('-')[0]) < depth - 1: continue
+        X, N = tx * TILE + c, ty * TILE + c; on |= ((N >= b[1]) & (N < b[3]))[:, None] & ((X >= b[0]) & (X < b[2]))[None]
+    return float(on.mean())
+
+
+def session():
     import requests
     from requests.adapters import HTTPAdapter, Retry
-    cfg = json.load(open(os.path.join(CITY_DIR, 'bake.json'), encoding='utf8'))['lidar']; depth = int(cfg.get('depth', 7))
     s = requests.Session(); s.mount('https://', HTTPAdapter(pool_maxsize=32, max_retries=Retry(5, backoff_factor=1, status_forcelist=(500, 502, 503, 504))))
     def get(u):
         for k in range(6):
@@ -102,37 +120,56 @@ def main(cache, ras):
                 if k == 5: raise
                 time.sleep(2 ** k)
         r.raise_for_status(); return r
-    os.makedirs(ras, exist_ok=True); t = time.time()
-    shape = int((N_END - GN0) / RES), int((X_END - GX0) / RES)
-    hag, tops = (np.lib.format.open_memmap(f'{ras}/{n}.part.npy', mode='w+', dtype='u2', shape=shape) for n in ('hag2', 'top2')); hag[:] = EMPTY
-    for survey in cfg['ept']:
-        keys, win = nodes(survey, depth, get); d = os.path.join(cache, survey); os.makedirs(d, exist_ok=True)
-        print(survey, len(keys), 'files, window', win, flush=True)
-        def fetch(k):
-            p = f'{d}/{k}.laz'
-            if not os.path.exists(p):
-                body = get(f'{BASE}/{survey}/ept-data/{k}.laz').content
-                with open(p + '.part', 'wb') as f: f.write(body)
-                os.replace(p + '.part', p)
-            return p
-        w, h = int(win[2]), int(win[3])
-        top = np.full((h // RES) * (w // RES), -np.inf); total = np.zeros((h // GRES) * (w // GRES)); count = np.zeros(len(total), 'i8')
-        with cf.ThreadPoolExecutor(24) as net:
-            paths = []
-            for i, p in enumerate(net.map(fetch, keys)):
-                paths.append(p)
-                if i % 1000 == 0: print(f'[{time.time() - t:5.0f}] fetched {i}', flush=True)
-        with cf.ProcessPoolExecutor(max(2, (os.cpu_count() or 4) // 2)) as cpu:
-            for i, (cr, hi, cg, sm, ct) in enumerate(cpu.map(read, paths, [win] * len(paths), chunksize=32)):
-                top[cr] = np.maximum(top[cr], hi); total[cg] += sm; count[cg] += ct
-                if i % 1000 == 0: print(f'[{time.time() - t:5.0f}] read {i}', flush=True)
-        a, e = above_ground(top.reshape(h // RES, w // RES), total.reshape(h // GRES, w // GRES), count.reshape(h // GRES, w // GRES))
-        r0, c0 = int((N_END - win[1]) / RES), int((win[0] - GX0) / RES); at = slice(r0, r0 + a.shape[0]), slice(c0, c0 + a.shape[1])
-        free = hag[at] == EMPTY      # the first survey listed wins
-        hag[at] = np.where(free, a, hag[at]); tops[at] = np.where(free, e, tops[at])
-        print(survey, 'covers', round(float((a != EMPTY).mean()), 3), 'of its window', flush=True)
-    hag.flush(); tops.flush()
-    for n in ('top2', 'hag2'): os.replace(f'{ras}/{n}.part.npy', f'{ras}/{n}.npy')
+    return get
 
 
-if __name__ == '__main__': main(sys.argv[1], sys.argv[2])
+_state = {}
+def block(job):
+    """Fetch and grid the wanted tiles of one block. Returns [(tile, survey, bytes)]."""
+    import laspy
+    tiles, surveys, out = job
+    if not _state: _state['get'] = session(); _state['index'] = {}
+    get, index = _state['get'], _state['index']; done = []
+    def none(t): np.savez(f'{out}/{t[0]}_{t[1]}.npz', survey=''); done.append((t, None, 0))       # so a later run does not ask again
+    with cf.ThreadPoolExecutor(16) as net:
+        a, b = min(t[0] for t in tiles) * TILE, min(t[1] for t in tiles) * TILE; c, d = (max(t[0] for t in tiles) + 1) * TILE, (max(t[1] for t in tiles) + 1) * TILE
+        share, files = {}, {}
+        for s in surveys:
+            key = s['name'], s['depth']; i = index.get(key) or index.setdefault(key, Index(*key, get))
+            files[s['name']] = i.files(a - PAD, b - PAD, c + PAD, d + PAD, net)
+            for t in tiles: share[t, s['name']] = covered(files[s['name']], *t, s['depth'])
+        chosen = collections.defaultdict(list)
+        for t in tiles:
+            best = max(share[t, s['name']] for s in surveys)
+            if best > 0: chosen[next(s['name'] for s in surveys if share[t, s['name']] >= .9 * best)].append(t)
+            else: none(t)
+        for name, ts in chosen.items():
+            x0, n0 = min(t[0] for t in ts) * TILE - PAD, min(t[1] for t in ts) * TILE - PAD; x1, n1 = (max(t[0] for t in ts) + 1) * TILE + PAD, (max(t[1] for t in ts) + 1) * TILE + PAD
+            near = [k for k, _, q in files[name] if any(q[0] < (t[0] + 1) * TILE + PAD and q[2] > t[0] * TILE - PAD and q[1] < (t[1] + 1) * TILE + PAD and q[3] > t[1] * TILE - PAD for t in ts)]
+            g = Grid(x0, n1, x1 - x0, n1 - n0); size = 0
+            def points(k): r = get(f'{BASE}/{name}/ept-data/{k}.laz').content; p = laspy.read(io.BytesIO(r)); return len(r), (*local(p.x, p.y), np.asarray(p.z), np.asarray(p.classification), np.asarray(p.number_of_returns))
+            for i in range(0, len(near), 48):       # a few at a time, so points do not pile up faster than they are gridded
+                for got, p in net.map(points, near[i:i + 48]): size += got; g.add(*p)
+            L = g.layers()
+            for t in ts:
+                if L is None: none(t); continue
+                def cut(v, res): r, k, m = (n1 - (t[1] + 1) * TILE) // res, (t[0] * TILE - x0) // res, TILE // res; return v[r:r + m, k:k + m]
+                part = f'{out}/{t[0]}_{t[1]}.part.npz'
+                np.savez_compressed(part, survey=name, **{k: cut(v, GRES if k == 'ground' else RES) for k, v in L.items()}); os.replace(part, f'{out}/{t[0]}_{t[1]}.npz')
+                done.append((t, name, size // len(ts)))
+    return done
+
+
+def main(out, tiles, redo=False):
+    surveys = json.load(open(os.path.join(CITY_DIR, 'bake.json'), encoding='utf8'))['lidar']['surveys']; os.makedirs(out, exist_ok=True); t0 = time.time()
+    blocks = collections.defaultdict(list)
+    for x, y in tiles:
+        if redo or not os.path.exists(f'{out}/{x}_{y}.npz'): blocks[x // BLOCK, y // BLOCK].append((x, y))
+    print(sum(map(len, blocks.values())), 'tiles in', len(blocks), 'blocks', flush=True); by, size = collections.Counter(), 0
+    with cf.ProcessPoolExecutor(min(8, max(2, (os.cpu_count() or 4) - 4))) as ex:
+        for k, r in enumerate(cf.as_completed([ex.submit(block, (ts, surveys, out)) for ts in blocks.values()]), 1):
+            r = r.result(); by.update(n or 'none' for _, n, _ in r); size += sum(z for *_, z in r)
+            if k % 10 == 0 or k == len(blocks): print(f'[{time.time() - t0:5.0f}] {k}/{len(blocks)} blocks, {size / 1e9:.1f} GB read', dict(by), flush=True)
+
+
+if __name__ == '__main__': main(sys.argv[1], [tuple(t) for t in json.load(open(sys.argv[2]))], '--redo' in sys.argv)

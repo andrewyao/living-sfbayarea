@@ -23,7 +23,7 @@ sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from geo import *
 from blend import make_style, clear_of, seat, hag_window, canopy_peaks, without_near, roof_height
 from bridges import Bridges, Road
-import parts, roofs
+import parts, roofs, trees
 
 GEO, OUT = sys.argv[1], sys.argv[2]
 # what only someone local knows, all optional: {"fresh": [names of dammed or fresh water], "dense": [area names], "landmarks": [[regex, style, tint]]}
@@ -82,12 +82,13 @@ def height(x, n): return bil(HG, x, n)
 # heights for footprints the map gives none. Without the file every path below is the one it was.
 LIDAR = BAKE.get('lidar') or {}
 _hag_path = GEO + '/ras/hag2.npy'
-HAG = np.load(_hag_path, mmap_mode='r') if LIDAR and os.path.exists(_hag_path) else None
+HAG = np.load(_hag_path, mmap_mode='r') if LIDAR and not LIDAR.get('surveys') and os.path.exists(_hag_path) else None
 LIDAR_TREES = HAG is not None and LIDAR.get('trees') == 'peaks'
 LIDAR_HEIGHTS = HAG is not None and LIDAR.get('heights', True)
-# a survey that also kept roof elevations (fetch_ept.py) gives the shape of a roof, and outranks the map's heights
-SURVEY = roofs.Survey.open(GEO + '/ras', GX0, N_END) if LIDAR.get('prefer') else None
-ROOFS = roofs.Colours.open(GEO + '/ras', SURVEY) if BAKE.get('roofColour') else None
+# point clouds read by fetch_ept.py ("lidar.surveys") give a roof its shape, outrank the map's heights, and say where trees stand
+SURVEY = roofs.Survey.open(GEO + '/lidar') if LIDAR.get('surveys') else None
+ROOFS = roofs.Colours.open(GEO + '/photo') if BAKE.get('roofColour') else None
+if SURVEY and ROOFS: ROOFS.calibrate(SURVEY, [tuple(map(int, f[:-4].split('_'))) for f in sorted(os.listdir(SURVEY.path)) if f.count('.') == 1][::29])
 LIDAR_CAP = int(LIDAR.get('treeCap', 5200))
 def hag_rc(x0, n0): return int((N_END - (n0 + TILE)) / 2), int((x0 - GX0) / 2)
 if HAG is not None: log('lidar', HAG.shape, 'trees' if LIDAR_TREES else '', 'heights' if LIDAR_HEIGHTS else '')
@@ -651,6 +652,7 @@ def building_tile(tx, ty):
         ks = [k for k in BYT.get((tx, ty), []) if FILL[k]]
     else:
         ks = BYT.get((tx, ty), [])
+    seen = trees.canopy(SURVEY, ROOFS, tx, ty)
     # the tile's LiDAR window, with a 20 m margin so a footprint over the edge still finds its cells
     Hw = None
     if HAG is not None and (LIDAR_HEIGHTS or LIDAR_TREES):
@@ -705,7 +707,7 @@ def building_tile(tx, ty):
             if o is None: continue
             form = None
             if SURVEY:
-                q = o[0]; u = (q[1] - q[0]) / max(o[1], 1e-6); form = SURVEY.roof(p, (q.mean(0), u, o[1], o[2]))
+                q = o[0]; u = (q[1] - q[0]) / max(o[1], 1e-6); form = SURVEY.roof(p, (q.mean(0), u, o[1], o[2]), seen and (seen[1], x0, n0 + TILE))
             if form:
                 # the survey measures from the ground under the whole building, the walls start at its lowest corner
                 lift = float(height(c[:, 0], c[:, 1]).mean()) - z0; h = form.h + lift
@@ -753,7 +755,7 @@ def building_tile(tx, ty):
         pts_list.append((px - x0, py - n0, ph))
     # where the LiDAR covers the whole tile, trees are the canopy's own tops; elsewhere, the scatter below
     lidar_tile = LIDAR_TREES and Hw is not None and np.isfinite(Hw[10:510, 10:510]).mean() > 0.95
-    if lidar_tile:
+    if lidar_tile or seen:
         kill = list(bld_geoms)
         kill += [shapely.intersection(ocean_parts[k], bx) for k in oc_tree.query(bx, predicate='intersects')]
         kill += [wt_geo[k] for k in wt_tree.query(bx, predicate='intersects')]
@@ -761,10 +763,11 @@ def building_tile(tx, ty):
         kill += [RUN[k][0].buffer(RUN[k][2] / 2 + 30) for k in rn_tree.query(bx, predicate='intersects')]
         kill += [RAILS[k][0].buffer(4) for k in rl_tree.query(bx, predicate='intersects')]
         kill += [AREAS[k][0] for k in ar_tree.query(bx, predicate='intersects') if AREAS[k][1] in ('aerodrome', 'pitch', 'apron')]
-        T2 = Affine(2, 0, x0, 0, -2, n0 + TILE)
-        km = rasterize([(g, 1) for g in kill if not g.is_empty], out_shape=(500, 500), transform=T2, dtype='u1').astype(bool) if kill else np.zeros((500, 500), bool)
+        res = 1 if seen else 2; T2 = Affine(res, 0, x0, 0, -res, n0 + TILE); size = TILE // res, TILE // res
+        km = rasterize([(g, 1) for g in kill if not g.is_empty], out_shape=size, transform=T2, dtype='u1').astype(bool) if kill else np.zeros(size, bool)
         km = ndimage.binary_dilation(km, iterations=1)
-        peaks = without_near(canopy_peaks(Hw[10:510, 10:510], km, LIDAR_CAP), np.array(pts_list, 'f4').reshape(-1, 3))
+        peaks = trees.tops(seen[0], seen[1], km, LIDAR_CAP) if seen else canopy_peaks(Hw[10:510, 10:510], km, LIDAR_CAP)
+        peaks = without_near(peaks, np.array(pts_list, 'f4').reshape(-1, 3))
         pts_list += [tuple(map(float, p)) for p in peaks]
     canopy_hits = [] if lidar_tile else [k for k in ar_tree.query(bx, predicate='intersects') if AREAS[k][1] in CANOPY_DENSITY]
     if canopy_hits:
@@ -777,6 +780,7 @@ def building_tile(tx, ty):
         kill += [AREAS[k][0] for k in ar_tree.query(bx, predicate='intersects') if AREAS[k][1] in ('aerodrome', 'pitch', 'apron', 'beach', 'parking')]
         T4 = Affine(4, 0, x0, 0, -4, n0 + TILE)
         bm = rasterize([(g, 1) for g in kill if not g.is_empty], out_shape=(250, 250), transform=T4, dtype='u1').astype(bool) if kill else np.zeros((250, 250), bool)
+        if seen: bm |= seen[2][::4, ::4]
         rng = np.random.default_rng((tx + 500) * 1009 + ty + 500)
         for k in canopy_hits:
             poly, cls = AREAS[k]; step = CANOPY_DENSITY[cls]
@@ -809,7 +813,7 @@ def building_tile(tx, ty):
         tr[:, 0] = np.clip(np.round((pts[:, 0] - 500) * Q), -32767, 32767)
         tr[:, 1] = np.clip(np.round(z * Q), -32767, 32767)
         tr[:, 2] = np.clip(np.round(-(pts[:, 1] - 500) * Q), -32767, 32767)
-        tr[:, 3] = np.clip(np.round(pts[:, 2] * 10), 20, 350)
+        tr[:, 3] = np.clip(np.round(pts[:, 2] * 10), 20, 750 if seen else 350)
         tr = tr[np.random.default_rng((tx + 100) * 1000 + ty + 100).permutation(len(tr))]
     li = LIGHTS.get((tx, ty)); la = np.zeros((0, 4), 'i2')
     if li is not None and len(li):
@@ -832,9 +836,9 @@ if __name__ == '__main__':
     if ONLY == 'core': rng = [(x, y) for x, y in rng if -14 <= x <= 14 and -12 <= y <= 12]
     # a trial of the bridges alone, to lay over a full bake
     if ONLY == 'bridges': rng = [(x, y) for x, y in rng if BRIDGES.touches(box(x * TILE, y * TILE, (x + 1) * TILE, (y + 1) * TILE))]
-    # a trial of the buildings in a rectangle of tiles, b:x0,y0,x1,y1, to lay over a full bake
+    # a trial of the buildings and trees in rectangles of tiles, b:x0,y0,x1,y1;..., to lay over a full bake
     if ONLY.startswith('b:'):
-        a, b, c, d = map(int, ONLY[2:].split(',')); rng = [(x, y) for x, y in rng if a <= x <= c and b <= y <= d]
+        boxes = [tuple(map(int, q.split(','))) for q in ONLY[2:].split(';')]; rng = [(x, y) for x, y in rng if any(a <= x <= c and b <= y <= d for a, b, c, d in boxes)]
     jobs += [('b', *t) for t in rng] + ([] if ONLY.startswith('b:') else [('g', *t) for t in rng])
     fr = [] if ONLY.startswith('b:') else sorted({(math.floor(x / 4), math.floor(y / 4)) for x, y in rng}); jobs += [('f', *t) for t in fr]
     jobs.sort(key=lambda j: (abs(j[1]) + abs(j[2])) * (4 if j[0] == 'f' else 1))

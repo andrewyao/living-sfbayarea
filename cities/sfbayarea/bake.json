@@ -1,7 +1,22 @@
 {
   "coarseTerrain": true,
-  "lidar": {"ept": ["CA_SanFrancisco_1_B23"], "depth": 7, "prefer": true},
-  "roofColour": {"year": 2024, "bounds": [-122.52, 37.703, -122.352, 37.835]},
+  "lidar": {
+    "surveys": [
+      {"name": "CA_SanFrancisco_1_B23", "depth": 7},
+      {"name": "CA_SantaClaraCounty_2020", "depth": 9},
+      {"name": "CA_AlamedaCo_2_2021", "depth": 9},
+      {"name": "CA_AlamedaCo_3_2021", "depth": 9},
+      {"name": "CA_AlamedaCo_1_2021", "depth": 9},
+      {"name": "CA_CaliforniaGaps_3_B23", "depth": 11},
+      {"name": "CA_ContraCosta_1_2022", "depth": 8},
+      {"name": "USGS_LPC_CA_NoCal_Wildfires_B5b_QL1_2018", "depth": 9},
+      {"name": "USGS_LPC_CA_NoCAL_Wildfires_B5b_2018", "depth": 10},
+      {"name": "CA_SantaCruzCounty_2020", "depth": 8},
+      {"name": "CA_FEMA_Z4_B1_2018", "depth": 10}
+    ],
+    "treeCap": 5200
+  },
+  "roofColour": {"year": 2024},
   "osm": "https://download.geofabrik.de/north-america/us/california/norcal-latest.osm.pbf",
   "gtfs": ["https://www.bart.gov/dev/schedules/google_transit.zip", "https://muni-gtfs.apps.sfmta.com/data/muni_gtfs-current.zip"],
   "dense": [
