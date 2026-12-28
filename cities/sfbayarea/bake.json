@@ -2,17 +2,17 @@
   "coarseTerrain": true,
   "lidar": {
     "surveys": [
-      {"name": "CA_SanFrancisco_1_B23", "depth": 7},
-      {"name": "CA_SantaClaraCounty_2020", "depth": 9},
-      {"name": "CA_AlamedaCo_2_2021", "depth": 9},
-      {"name": "CA_AlamedaCo_3_2021", "depth": 9},
-      {"name": "CA_AlamedaCo_1_2021", "depth": 9},
-      {"name": "CA_CaliforniaGaps_3_B23", "depth": 11},
-      {"name": "CA_ContraCosta_1_2022", "depth": 8},
-      {"name": "USGS_LPC_CA_NoCal_Wildfires_B5b_QL1_2018", "depth": 9},
-      {"name": "USGS_LPC_CA_NoCAL_Wildfires_B5b_2018", "depth": 10},
-      {"name": "CA_SantaCruzCounty_2020", "depth": 8},
-      {"name": "CA_FEMA_Z4_B1_2018", "depth": 10}
+      {"name": "CA_SanFrancisco_1_B23", "depth": 7, "year": 2023},
+      {"name": "CA_SantaClaraCounty_2020", "depth": 9, "year": 2020},
+      {"name": "CA_AlamedaCo_2_2021", "depth": 9, "year": 2021},
+      {"name": "CA_AlamedaCo_3_2021", "depth": 9, "year": 2021},
+      {"name": "CA_AlamedaCo_1_2021", "depth": 9, "year": 2021},
+      {"name": "CA_CaliforniaGaps_3_B23", "depth": 11, "year": 2023},
+      {"name": "CA_ContraCosta_1_2022", "depth": 8, "year": 2022},
+      {"name": "USGS_LPC_CA_NoCal_Wildfires_B5b_QL1_2018", "depth": 9, "year": 2018},
+      {"name": "USGS_LPC_CA_NoCAL_Wildfires_B5b_2018", "depth": 10, "year": 2018},
+      {"name": "CA_SantaCruzCounty_2020", "depth": 8, "year": 2020},
+      {"name": "CA_FEMA_Z4_B1_2018", "depth": 10, "year": 2018}
     ],
     "treeCap": 5200
   },

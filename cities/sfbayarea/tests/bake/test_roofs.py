@@ -1,10 +1,10 @@
 """Roof forms from synthetic 1 m height grids."""
-import sys, unittest
+import sys, tempfile, unittest
 from pathlib import Path
 import numpy as np
 from shapely.geometry import box
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'tools' / 'bake'))
-from roofs import Colours, Flat, Gable, Steps, albedo, shape_of
+from roofs import built_since, Colours, Flat, Gable, Steps, albedo, shape_of
 
 
 def roof(w, d, f, noise=.1):
@@ -54,6 +54,15 @@ class Roofs(unittest.TestCase):
     def test_colour_ignores_shadow_and_keeps_hue(self):
         r, g, b = albedo(np.array([[180, 90, 80]] * 12 + [[20, 20, 25]] * 6), .25); self.assertGreater(r, 2 * g); self.assertGreater(r, 100)
         self.assertEqual(albedo(np.zeros((0, 3)), .25), Colours.NONE)
+
+    def test_branches_do_not_colour_a_roof(self):
+        px = np.zeros((500, 500, 4), 'u1'); px[...] = 150, 90, 80, 150; px[:, 5:10] = 40, 110, 40, 200; d = tempfile.mkdtemp(); np.savez(d + '/0_0.npz', rgbn=px)
+        r, g, b = Colours(d).of(box(0, 480, 20, 500), 8); self.assertGreater(r, 1.5 * g)
+        self.assertEqual(Colours(d).of(box(12, 480, 18, 500), 8), Colours.NONE)       # nothing but branches
+
+    def test_a_tower_newer_than_the_survey_keeps_the_maps_height(self):
+        self.assertTrue(built_since(120, 10, 2021)); self.assertFalse(built_since(120, 10, 2023))       # 1900 Broadway, Oakland
+        self.assertFalse(built_since(33, 10, 2021)); self.assertFalse(built_since(100, 30.5, 2021)); self.assertFalse(built_since(None, 10, 2021))       # feet as metres
 
     def test_empty_lot_has_no_form(self): self.assertIsNone(roof(20, 20, lambda x, n: 0 * x))
 

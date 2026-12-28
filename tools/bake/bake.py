@@ -87,6 +87,7 @@ LIDAR_TREES = HAG is not None and LIDAR.get('trees') == 'peaks'
 LIDAR_HEIGHTS = HAG is not None and LIDAR.get('heights', True)
 # point clouds read by fetch_ept.py ("lidar.surveys") give a roof its shape, outrank the map's heights, and say where trees stand
 SURVEY = roofs.Survey.open(GEO + '/lidar') if LIDAR.get('surveys') else None
+FLOWN = {s['name']: s['year'] for s in LIDAR.get('surveys', [])}
 ROOFS = roofs.Colours.open(GEO + '/photo') if BAKE.get('roofColour') else None
 if SURVEY and ROOFS: ROOFS.calibrate(SURVEY, [tuple(map(int, f[:-4].split('_'))) for f in sorted(os.listdir(SURVEY.path)) if f.count('.') == 1][::29])
 LIDAR_CAP = int(LIDAR.get('treeCap', 5200))
@@ -707,7 +708,8 @@ def building_tile(tx, ty):
             if o is None: continue
             form = None
             if SURVEY:
-                q = o[0]; u = (q[1] - q[0]) / max(o[1], 1e-6); form = SURVEY.roof(p, (q.mean(0), u, o[1], o[2]), seen and (seen[1], x0, n0 + TILE))
+                q = o[0]; u = (q[1] - q[0]) / max(o[1], 1e-6); form = SURVEY.roof(p, (q.mean(0), u, o[1], o[2]), seen and (seen[1], x0, n0 + TILE)); listed = hgt or osm_h
+                if form and listed and listed >= 35 and roofs.built_since(listed, max([form.h, *(t for _, _, t in getattr(form, 'blocks', ()))]), FLOWN.get(SURVEY.name(x, n), 0)): form = None
             if form:
                 # the survey measures from the ground under the whole building, the walls start at its lowest corner
                 lift = float(height(c[:, 0], c[:, 1]).mean()) - z0; h = form.h + lift

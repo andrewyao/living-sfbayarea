@@ -1,0 +1,36 @@
+# How buildings and trees are measured
+
+Footprints come from OpenStreetMap and Overture. Their heights, roof shapes and roof colors, and the trees around them, are measured from the air.
+
+| Step | File | Source |
+|---|---|---|
+| Point clouds to 1 m cells | `tools/bake/fetch_ept.py` | USGS 3DEP LiDAR, 2018 to 2023, public domain |
+| Photographs to 2 m cells | `tools/bake/fetch_naip.py` | USDA NAIP, 2024, public domain |
+| Heights, roof shapes, colors | `tools/bake/roofs.py` | both |
+| Trees | `tools/bake/trees.py` | both |
+| Towers mapped in pieces | `tools/bake/parts.py` | OpenStreetMap |
+
+## Roofs
+
+A plane is fitted to each roof cell and its neighbors. If at least 45% of the cells lie on clean slopes, the roof is pitched. Its ridge runs across the way most of the roof falls, and its rise comes from the slope. Buildings of 250 m² or more can have up to four flat levels.
+
+Checked against the 3,461 roofs of 30 to 500 m² whose shape is in OpenStreetMap:
+
+| | Pitched roofs found | Narrower than 9 m | Flat roofs read as pitched |
+|---|---|---|---|
+| San Francisco | 92 of 110 | 47 of 64 | 4 of 105 |
+| Whole map | 2,830 of 3,104 | 514 of 625 | 51 of 279 |
+
+Roofs hidden under trees are left out of these counts (78 of 3,461); they keep the map's height. The 45% limit was chosen on San Francisco and Santa Clara roofs only. Telling a hipped roof from a gable is less reliable, most of all on nearly square houses.
+
+A survey's height outranks the map's, with one exception. When the map lists 35 m or more and a survey from before 2023 saw less than 27% of that, the building is taken to be newer than the survey. A map height about 3.3 times too great is feet entered as meters, and the survey corrects it.
+
+## Trees
+
+A cell is canopy when its laser pulses came back as several echoes and the photograph's near-infrared shows plants there. Each treetop becomes one tree. The Santa Clara survey labels its plants, so the method was tested there with the labels hidden: it found 96% of the canopy cells.
+
+A tile holds at most 5,200 trees, so dense forest is thinned. Species are not known.
+
+## What is not measured
+
+Walls and windows are drawn. Roofs over 60 m keep a drawn color, because tall buildings lean in the photographs. Nine tiles, almost all water, have no survey.

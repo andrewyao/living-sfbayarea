@@ -51,6 +51,12 @@ def shape_of(z, inside, xy, foot, axes):
 
 
 _AT = np.array([[k, r, 1] for r in (-1, 0, 1) for k in (-1, 0, 1)], 'f8')
+def built_since(mapped, measured, year):
+    """Did a tower go up after the survey flew? The map lists one and an older survey saw something low there. A map height
+    3.3 times too great is not that: it is feet entered as metres, which is common."""
+    return bool(mapped and year < 2023 and mapped >= 35 and measured < .27 * mapped)
+
+
 def surface(z, share=.45):
     """(Which cells lie on a clean surface, as roofs do and leaves do not; how the roof falls if most of it is sloping:
     (n, 2) rise over run to the east and north at each sloping cell, else None). Fits a plane to every cell and its neighbours and counts the clean, tilted ones,
@@ -145,6 +151,11 @@ class Survey(Tiles):
         for k in ('roof', 'canopy', 'ground'): out[k] = np.where(out[k] > 0, (out[k].astype('f4') - TOP_OFFSET) / 10, np.nan)
         out['ground'] = np.repeat(np.repeat(out['ground'], 4, 0), 4, 1)
         return out, x0, n1
+    def name(s, x, n):
+        """The survey a place was measured by."""
+        p = f'{s.path}/{int(x // TILE)}_{int(n // TILE)}.npz'
+        if not os.path.exists(p): return ''
+        with np.load(p) as d: return str(d['survey'])
     def roof(s, g, axes, leaves=None):
         """The form of a footprint's roof, or None when the survey does not see it. leaves: (cells of canopy, west edge,
         north edge) from trees.canopy; a house mostly under trees is left to the map."""
@@ -182,8 +193,9 @@ class Colours(Tiles):
         if got: s.mid = float(np.median(linear(np.concatenate(got)).mean(1)))
     def of(s, g, h):
         if h > s.MAX_H: return s.NONE
-        w, x0, n1 = s.raw(*g.bounds); px = w['rgbn'][..., :3]
-        return albedo(px[cells_of(g, 1.0, px.shape[:2], x0, n1, 2) & px.any(2)], s.mid)
+        w, x0, n1 = s.raw(*g.bounds); px = w['rgbn'][..., :3]; red, near = (w['rgbn'][..., k].astype(float) for k in (0, 3))
+        plants = near - red > .15 * (near + red)       # branches over the roof; green paint reflects little infrared
+        return albedo(px[cells_of(g, 1.0, px.shape[:2], x0, n1, 2) & px.any(2) & ~plants], s.mid)
 
 
 def linear(v): return (np.asarray(v, 'f8') / 255) ** 2.2
