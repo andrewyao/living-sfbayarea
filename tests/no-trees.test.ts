@@ -23,4 +23,11 @@ describe('noTrees', () => {
     expect(bad(Array.from({ length: 17 }, () => [0, 1, 1, 0]))).toThrow(/noTrees/); // more than the shader holds
     expect(check({ ...dc(), noTrees: undefined }, 'dc').noTrees).toBeUndefined();
   });
+  it('keeps downtown San Francisco clear and leaves its parks alone', () => {
+    const boxes = check(JSON.parse(readFileSync('cities/sfbayarea/city.json', 'utf8')), 'sfbayarea').noTrees ?? [];
+    const clear = (x: number, n: number) => boxes.some(([w, north, e, s]) => x > w && x < e && n < north && n > s);
+    expect(clear(-4316, 277)).toBe(true); // Mechanics Monument, Market Street
+    expect(clear(-6782, -3219)).toBe(false); // Mission Dolores Park
+    expect(clear(-5290, 1210)).toBe(false); // Washington Square
+  });
 });
