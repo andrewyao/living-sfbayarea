@@ -7,10 +7,10 @@ const EVERGREEN = Math.min(1, Math.max(0, ((CITY.look?.evergreen ?? 0) - 0.14) /
 /** k is the kind of tree, from tools/bake/trees.py: 0 not known, 1 broad, 2 round, 3 upright, 4 small and flowering, 5 pointed, 6 flat-topped, 7 palm. */
 const KEEPS = `bool keepsLeaves(float r,float k){ return k>.5?!(k==1.||k==4.):r>.86||fract(r*31.3)<${EVERGREEN.toFixed(4)}; }`;
 const V_BODY = /* glsl */ `${KEEPS}
-attribute vec4 inst; varying vec3 vW; varying vec3 vN; varying float vR; varying float vK; varying float vY; varying vec3 vLp; uniform float uKeep,uLeaf; uniform vec4 uClear[16]; uniform float uClearN;
+attribute vec4 inst; attribute float kind; varying vec3 vW; varying vec3 vN; varying float vR; varying float vK; varying float vY; varying vec3 vLp; uniform float uKeep,uLeaf; uniform vec4 uClear[16]; uniform float uClearN;
 float hh(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
 void main(){
-  vec4 I=inst*32767.; float r=hh(I.xyz*.01); float code=floor(I.w+.5), k=floor(code/1024.), H=(code-k*1024.)*.1; vec3 p=position; float rad=min(H*(.30+.14*r),6.4+max(H-20.,0.)*.12); bool con=k>.5?k==5.:r>.86&&H>12.; vK=con?5.:k; if(!keepsLeaves(r,k)) rad*=mix(.84,1.,uLeaf); vR=r; vY=position.y;
+  vec4 I=inst*32767.; float r=hh(I.xyz*.01); float k=kind, H=I.w*.1; vec3 p=position; float rad=min(H*(.30+.14*r),6.4+max(H-20.,0.)*.12); bool con=k>.5?k==5.:r>.86&&H>12.; vK=con?5.:k; if(!keepsLeaves(r,k)) rad*=mix(.84,1.,uLeaf); vR=r; vY=position.y;
   if(con){ float t=clamp((p.y-.12)/.88,0.,1.); p.xz*=mix(1.25,.18,t)*.62; rad*=.85; H*=1.08; }
   else { float w=.82+.36*hh(position*3.1+I.xyz*.01); p.xz*=w; p.y*=.92+.16*hh(position+I.zxy*.013);
     bool trunk=length(position.xz)<.12&&(position.y<-.05||abs(position.y-.27)<.002), foot=position.y<0.;

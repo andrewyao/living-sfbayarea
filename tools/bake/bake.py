@@ -827,22 +827,22 @@ def building_tile(tx, ty):
             if len(pts_list) >= TREE_CAP: break
 
     pts = np.array(pts_list, 'f4') if pts_list else np.zeros((0, 3), 'f4')
-    tr = np.zeros((len(pts), 4), 'i2')
+    tr = np.zeros((len(pts), 4), 'i2'); kinds = None
     if len(pts):
         z = height(pts[:, 0] + x0, pts[:, 1] + n0)
         tr[:, 0] = np.clip(np.round((pts[:, 0] - 500) * Q), -32767, 32767)
         tr[:, 1] = np.clip(np.round(z * Q), -32767, 32767)
         tr[:, 2] = np.clip(np.round(-(pts[:, 1] - 500) * Q), -32767, 32767)
         tr[:, 3] = np.clip(np.round(pts[:, 2] * 10), 20, 750 if seen else 350)
-        if LISTED: tr[:, 3] += (1024 * LISTED.name(pts[:, :2] + [x0, n0])).astype('i2')       # the kind of tree rides above its height
-        tr = tr[np.random.default_rng((tx + 100) * 1000 + ty + 100).permutation(len(tr))]
+        mix = np.random.default_rng((tx + 100) * 1000 + ty + 100).permutation(len(tr)); tr = tr[mix]
+        if LISTED: kinds = LISTED.name(pts[:, :2] + [x0, n0]).astype('u1')[mix].reshape(-1, 1)       # a section of its own: a page still open from before ignores it
     li = LIGHTS.get((tx, ty)); la = np.zeros((0, 4), 'i2')
     if li is not None and len(li):
         z = BRIDGES.lift(li[:, 0], li[:, 1], height(li[:, 0], li[:, 1])); la = np.zeros((len(li), 4), 'i2')
         la[:, 0] = np.clip(np.round((li[:, 0] - ox) * Q), -32767, 32767)
         la[:, 1] = np.clip(np.round(z * Q), -32767, 32767)
         la[:, 2] = np.clip(np.round(-(li[:, 1] - on) * Q), -32767, 32767)
-    if len(tr) or len(la): write(f'{OUT}/t/{tx}_{ty}.bin', {}, {'t': tr if len(tr) else None, 'l': la if len(la) else None})
+    if len(tr) or len(la): write(f'{OUT}/t/{tx}_{ty}.bin', {}, {'t': tr if len(tr) else None, 'k': kinds if kinds is not None and kinds.any() else None, 'l': la if len(la) else None})
     keep = [t for t in tall if t[5] - t[1] > 10 or t[6] > 320]
     return (tx, ty, B.n, M.n, len(tr), len(la), keep)
 
