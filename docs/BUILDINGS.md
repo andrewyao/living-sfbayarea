@@ -34,7 +34,7 @@ Checked on 3,164 boxes in six downtown San Francisco tiles: the median error in 
 
 ## Walls and house details
 
-Every wall in a tile carries its width and whether it faces the street, in one byte beside the roof color (`walls` in `tools/bake/facade.py`). The front is the wall turned toward the nearest street, unless another building stands against it. The shader in `web/src/engine/buildings.ts` measures from the corner of the wall, so windows come out whole and clear of its ends.
+Every wall in a tile carries its width and whether it faces the street, in one byte beside the roof color (`walls` in `tools/bake/facade.py`). The front is the wall turned toward the nearest street, unless another building stands against it. As a tile loads, `web/src/engine/walls.ts` measures each wall from its own corner, and the shader in `web/src/engine/buildings.ts` uses that to fit whole windows clear of the wall's ends.
 
 These details are invented, to look like the place. They do not show what a particular house has:
 
