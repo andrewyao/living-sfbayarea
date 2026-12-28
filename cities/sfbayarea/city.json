@@ -131,7 +131,7 @@
       ["Overture Maps Foundation", "https://overturemaps.org/"],
       ". Building heights, roof shapes and trees: ",
       ["USGS 3DEP LiDAR", "https://www.usgs.gov/3d-elevation-program"],
-      ". Roof colors: ",
+      ". Roof colors and the Photo view: ",
       ["USDA NAIP", "https://planetarycomputer.microsoft.com/dataset/naip"],
       " aerial photographs. Neighborhoods: ",
       ["DataSF", "https://data.sf.gov/"],
@@ -202,7 +202,7 @@
     "radiusMi": 45,
     "npsParks": ["goga", "safr", "alca", "prsf", "rori", "jomu"]
   },
-  "products": { "future": false, "tours": false, "past": false, "overlays": false, "years": false },
+  "products": { "future": false, "tours": false, "past": false, "overlays": false, "years": false, "photo": true },
   "labels": {
     "water": [
       ["San Francisco Bay", 2202, 3885, 60],

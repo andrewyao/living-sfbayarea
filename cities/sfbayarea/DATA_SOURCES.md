@@ -66,5 +66,5 @@ Classes: *live*, *near-real-time*, *scheduled*, *historical*, *static*, *simulat
 
 | Source | Provider | License | Result | Limitations |
 |---|---|---|---|---|
-| [NAIP aerial photographs, 2024](https://planetarycomputer.microsoft.com/dataset/naip) | USDA via Microsoft Planetary Computer | Public domain | 174 photographs from 2024 cover every land tile | Colors roofs up to 60 m and confirms which LiDAR cells are plants. Taller roofs lean away from their footprint. |
+| [NAIP aerial photographs, 2024](https://planetarycomputer.microsoft.com/dataset/naip) | USDA via Microsoft Planetary Computer | Public domain | 174 photographs from 2024 cover every land tile | Colors roofs up to 60 m, confirms which LiDAR cells are plants, and covers the ground in the Photo view (San Francisco only, 2 m a pixel). Taller roofs lean away from their footprint. |
 | [USGS 3DEP LiDAR point clouds](https://registry.opendata.aws/usgs-lidar/) | USGS via AWS Open Data | Public domain | 5,278 of 5,287 land tiles covered. Of 3,104 roofs mapped as pitched, 2,830 read so; of 279 mapped as flat, 51 read as pitched | Surveys flown 2018 to 2023. Newer buildings keep the mapped height. Hipped and gabled roofs are sometimes confused. |

@@ -76,8 +76,9 @@ describe('files', () => {
   it('fetches optional baked products only when the city ships them', () => {
     const dc = JSON.parse(readFileSync(join(ROOT, 'cities/dc/city.json'), 'utf8'));
     const boston = JSON.parse(readFileSync(join(ROOT, 'cities/boston/city.json'), 'utf8'));
-    for (const k of PRODUCTS) { expect(dc.products[k]).toBe(false); expect(hasProduct(k, dc)).toBe(false); expect(hasProduct(k, boston)).toBe(true); }
-    const guards: [string, string][] = [['web/src/live/future.ts', "hasProduct('future')"], ['web/src/live/tours.ts', "hasProduct('tours')"], ['web/src/live/pastmaps.ts', "hasProduct('past')"], ['web/src/live/overlays.ts', "hasProduct('overlays')"], ['web/src/engine/tiles.ts', "hasProduct('years')"]];
+    expect(hasProduct('photo', dc)).toBe(false); expect(hasProduct('photo', boston)).toBe(false);       // not named there, so off
+    for (const k of PRODUCTS.filter((k) => k !== 'photo')) { expect(dc.products[k]).toBe(false); expect(hasProduct(k, dc)).toBe(false); expect(hasProduct(k, boston)).toBe(true); }
+    const guards: [string, string][] = [['web/src/engine/photo.ts', "hasProduct('photo')"], ['web/src/live/future.ts', "hasProduct('future')"], ['web/src/live/tours.ts', "hasProduct('tours')"], ['web/src/live/pastmaps.ts', "hasProduct('past')"], ['web/src/live/overlays.ts', "hasProduct('overlays')"], ['web/src/engine/tiles.ts', "hasProduct('years')"]];
     for (const [f, needle] of guards) expect(readFileSync(join(ROOT, f), 'utf8')).toContain(needle);
     const page = readFileSync(join(ROOT, 'web/src/main.ts'), 'utf8');
     expect(page).toContain('__HAS_PREVIEW__');

@@ -4,6 +4,7 @@ import { CITY, hasProduct } from '../../../shared/city.ts';
 import { landmarkIsInjected, repairLandmarkTile, suppressLandmarkOverlaps, tilesKeptNear, keepFootprints, raiseReflectingPool } from './landmarks.ts';
 import { U } from './env.ts';
 import { groundMaterial, MATS } from './ground.ts';
+import { Photo } from './photo.ts';
 import { buildingMaterial, depthMaterial, farDepthMaterial } from './buildings.ts';
 import { waterMaterial, shore } from './water.ts';
 import type { Sections } from './codec.ts';
@@ -45,6 +46,7 @@ export class City {
   private queue: Tile[] = []; private inflight = 0; private ready: (() => void)[] = [];
   private keepVec = keepFootprints(CITY.models ?? []).map(([x, z, hx, hz]) => new THREE.Vector4(x, z, hx, hz));
   private mats = { base: groundMaterial('base'), overlay: groundMaterial('overlay'), structure: groundMaterial('structure'), raised: groundMaterial('raised'), farRaised: groundMaterial('farraised'), far: groundMaterial('far'), farov: groundMaterial('faroverlay'), bld: buildingMaterial(false, this.keepVec), bldFar: buildingMaterial(true, this.keepVec), water: waterMaterial('inland'), waterFar: waterMaterial('far'), sea: waterMaterial('sea') };
+  /** aerial photographs over the ground, when switched on */ photo = new Photo();
   private treeGeo = [treeGeometry(1), treeGeometry(0)];
   quality = 1; showTrees = true; frame = 0; /** counts tiles built, so dependants know the city changed */ built = 0; sea!: THREE.Mesh; loadedOnce = false; pending = 0;
   casters: THREE.Object3D[] = []; /** street lamps, for the water to reflect */ lights: THREE.Object3D[] = [];
@@ -103,7 +105,9 @@ export class City {
     const o = new THREE.Mesh(geom(Int16Array.from(p), Uint8Array.from(a), Uint16Array.from(idx), 2900), this.mats.far);
     this.masked(o, t, 'gmask'); o.position.set(t.cx, 0, t.cz); o.scale.setScalar(SC); o.matrixAutoUpdate = false; o.updateMatrix(); this.group.add(o); o.updateMatrixWorld(true); this.stands.set(t, o); return o;
   }
-  private masked(o: THREE.Mesh, t: Tile, which: 'gmask' | 'bmask') { o.onBeforeRender = (_r, _s, _c, _g, mat: any) => { if (!mat.uniforms?.uMaskLo) return; mat.uniforms.uMaskLo.value = (t as any)[which] ?? 0; mat.uniformsNeedUpdate = true; }; }
+  private masked(o: THREE.Mesh, t: Tile, which: 'gmask' | 'bmask') { o.onBeforeRender = (_r, _s, _c, _g, mat: any) => { if (!mat.uniforms?.uMaskLo) return; mat.uniforms.uMaskLo.value = (t as any)[which] ?? 0; if (mat.uniforms.uPhoto) this.photo.bind(mat.uniforms, t.cx, t.cz); mat.uniformsNeedUpdate = true; }; }
+  /** Near ground takes its photograph as it is drawn: every tile shares one material. */
+  private pictured(o: THREE.Mesh, t: Tile) { o.onBeforeRender = (_r, _s, _c, _g, mat: any) => { if (!mat.uniforms?.uPhoto) return; this.photo.bind(mat.uniforms, t.cx, t.cz); mat.uniformsNeedUpdate = true; }; return o; }
   /** Scene objects for a loaded tile, hidden until chosen. */
   private build(t: Tile, d: Decoded) {
     const { head, s } = d; t.bytes = d.bytes;
@@ -115,9 +119,9 @@ export class City {
     const stand = this.stands.get(t); if (stand) { this.group.remove(stand); stand.geometry.dispose(); this.stands.delete(t); }
     const R = t.kind === 'f' || t.kind === 'l' ? 2900 : 740;
     if (t.kind === 'g') {
-      if (s.bp) add(new THREE.Mesh(geom(s.bp, s.ba, s.bi, R), this.mats.base), 0);
+      if (s.bp) add(this.pictured(new THREE.Mesh(geom(s.bp, s.ba, s.bi, R), this.mats.base), t), 0);
       if (s.wp) { raiseReflectingPool(s.wp, t.cx, -t.cz, (e, n) => this.height(e, -n)); add(new THREE.Mesh(geom(s.wp, s.wa, s.wi, R), this.mats.water), 4); (t as any).wet = Math.abs(this.height(t.cx, t.cz) - 2) < 6; }
-      if (s.op) { add(new THREE.Mesh(geom(s.op, s.oa, s.oi, R), this.mats.overlay), 1); this.learnStreets(t, s.op, s.oa); }
+      if (s.op) { add(this.pictured(new THREE.Mesh(geom(s.op, s.oa, s.oi, R), this.mats.overlay), t), 1); this.learnStreets(t, s.op, s.oa); }
       if (s.sp) add(new THREE.Mesh(geom(s.sp, s.sa, s.si, R + 500), this.mats.structure), 6, true);
       if (s.dp) add(new THREE.Mesh(geom(s.dp, s.da, s.di, R + 500), this.mats.raised), 6, true);
     } else if (t.kind === 'f') {
@@ -208,7 +212,8 @@ export class City {
       }
     }
     this.waterInView = water || this.seaInView(cam);
-    this.pending = miss + this.ready.length; if (!this.loadedOnce && miss === 0 && this.frame > 5) this.loadedOnce = true;
+    this.photo.update(cp, frustum, q);
+    this.pending = miss + this.ready.length + this.photo.busy; if (!this.loadedOnce && miss === 0 && this.frame > 5) this.loadedOnce = true;
     this.pump(); if (this.frame % 120 === 0) this.evict();
     this.sea.position.set(0, U.uTide.value, 0);
     treeUniforms.uKeep.value = 1;

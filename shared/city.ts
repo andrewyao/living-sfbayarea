@@ -189,7 +189,7 @@ export interface City {
 }
 
 /** Baked products a city may ship next to its tiles. Absent or false: do not fetch. */
-export const PRODUCTS = ['future', 'tours', 'past', 'overlays', 'years'] as const;
+export const PRODUCTS = ['future', 'tours', 'past', 'overlays', 'years', 'photo'] as const;
 export type Product = (typeof PRODUCTS)[number];
 
 /** Whether this city baked that optional product. */

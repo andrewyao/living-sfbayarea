@@ -29,4 +29,5 @@ fi
 "$PY" $B/shore.py "$G" "$OUT"
 "$PY" $B/shapes.py "$G" "$OUT"
 "$PY" $B/codec.py "$OUT"
+[ ! -d "$G/photo" ] || "$PY" $B/photo.py "$G/photo" "$OUT"
 echo "$CITY baked into $OUT"
