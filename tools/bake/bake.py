@@ -90,6 +90,7 @@ SURVEY = roofs.Survey.open(GEO + '/lidar') if LIDAR.get('surveys') else None
 FLOWN = {s['name']: s['year'] for s in LIDAR.get('surveys', [])}
 ROOFS = roofs.Colours.open(GEO + '/photo') if BAKE.get('roofColour') else None
 if SURVEY and ROOFS: ROOFS.calibrate(SURVEY, [tuple(map(int, f[:-4].split('_'))) for f in sorted(os.listdir(SURVEY.path)) if f.count('.') == 1][::29])
+ROOFTOP = bool(LIDAR.get('rooftop'))        # what stands on flat roofs, from the same survey
 LIDAR_CAP = int(LIDAR.get('treeCap', 5200))
 def hag_rc(x0, n0): return int((N_END - (n0 + TILE)) / 2), int((x0 - GX0) / 2)
 if HAG is not None: log('lidar', HAG.shape, 'trees' if LIDAR_TREES else '', 'heights' if LIDAR_HEIGHTS else '')
@@ -605,7 +606,7 @@ def survey_style(hull, x, n, h, r):
 def building_tile(tx, ty):
     x0, n0 = tx * TILE, ty * TILE; ox, on = x0 + 500, n0 + 500; bx = box(x0, n0, x0 + TILE, n0 + TILE)
     B, M = BMesh(), BMesh(); names = {}; info = []; tall = []
-    bld_geoms = []
+    bld_geoms = []; tot_plant = [0]
     def emit_mid(foot, z0, top, sty, r, tint=0, col=roofs.Colours.NONE):
         o = obb(foot)
         if o is None: return
@@ -664,6 +665,14 @@ def building_tile(tx, ty):
         inner = g.buffer(-1.0)
         m = rasterize([(inner if not inner.is_empty else g, 1)], out_shape=Hw.shape, transform=T2w, dtype='u1').astype(bool)
         return roof_height(Hw[m], g.area) if m.any() else None
+    def rooftop(g, levels, flat, z0, lift, sty, r, col):
+        """Stair heads, lift rooms and plant on flat roofs. levels: [(polygon, roof height)]; flat: which of them to look on."""
+        o = obb(g) if ROOFTOP and g.area >= 200 else None
+        if o is None: return
+        for k, q, up in SURVEY.plant(g, levels, (o[0][1] - o[0][0]) / max(o[1], 1e-6), seen and (seen[1], x0, n0 + TILE)):
+            if not flat[k]: continue
+            base = z0 + lift + levels[k][1]; v, t = extrude(q, base, base + up, .2); tot_plant[0] += 1
+            for mesh in (B, M) if q.area * up > 90 else (B,): mesh.add(v, z0, sty, r, t, base + up, ox, on, 10, col)
     for k in ks:
         hgt, fl, minh, rs, sub, cls, _, name, _ = rows[k]; g = bg[k]; x, n = cent[k]
         if BAREA[k] < 12 or BRIDGES.replaces(g): continue
@@ -701,6 +710,7 @@ def building_tile(tx, ty):
                 if not len(t): continue
                 B.add(v, z0, sty, r, t, z0 + p.top, ox, on, tint, col); M.add(v, z0, sty, r, t, z0 + p.top, ox, on, tint, col)
                 tall.append((v, z0, sty, r, t, z0 + p.top, p.poly.area, tint, col))
+            if tint == 0: rooftop(g, [(p.poly, p.top) for p in pieces], [p.shape == 'flat' for p in pieces], z0, 0, sty, r, col)
             continue
         for p in polys(g):
             c = shapely.get_coordinates(p); z0 = float(height(c[:, 0], c[:, 1]).min()); area = p.area
@@ -722,6 +732,7 @@ def building_tile(tx, ty):
                     if s.geom_type != 'Polygon' or not s.is_valid: s = q
                     v, t = extrude(s, z0 + (lo + lift if lo else 0), z0 + hi + lift, 0.0 if lo else 4.0); top = z0 + hi + lift
                     B.add(v, z0, sty, r, t, top, ox, on, tint, col); M.add(v, z0, sty, r, t, top, ox, on, tint, col); tall.append((v, z0, sty, r, t, top, q.area, tint, col))
+                if tint == 0: rooftop(p, [(p, form.h), *((q, hi) for q, _, hi in form.blocks)], [True] * (1 + len(form.blocks)), z0, lift, sty, r, col)
                 continue
             rec(*p.bounds, z0, z0 + h, nm)
             pitched = isinstance(form, roofs.Gable) if form else (sty in (0, 1, 3) and area < 500 and o[3] and area / o[3] > 0.58 and 4.0 < h < 14.5 and o[2] > 3.8 and tint == 0)
@@ -741,8 +752,10 @@ def building_tile(tx, ty):
                 ps = p.simplify(0.35)
                 if ps.geom_type != 'Polygon' or not ps.is_valid: ps = p
                 v, t = extrude(ps, z0, z0 + h); B.add(v, z0, sty, r, t, z0 + h, ox, on, tint, col)
+                if form and tint == 0: rooftop(p, [(p, form.h)], [True], z0, lift, sty, r, col)
             emit_mid(p, z0, z0 + (h - rise / 2 if form and pitched else h if sty or form else h * .9), sty, r, tint, col)
 
+    if tot_plant[0]: log('rooftop', tx, ty, tot_plant[0]) if ONLY.startswith('b:') else None
     out = None
     if B.n:
         nl = [''] * (len(names) + 1)

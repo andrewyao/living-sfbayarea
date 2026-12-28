@@ -117,6 +117,44 @@ def steps(z, foot, xy):
     return Steps(level[0], tuple(blocks)) if blocks else None
 
 
+PLANT = (1.2, 14.0)      # metres above its roof: a parapet or a duct is lower, a neighbour's wall or a mast is higher
+def plant(d, u, xy, most=14):
+    """What stands on a flat roof (stair heads, lift rooms, air handlers) as [(rectangle, height)], biggest first.
+    d: heights above that roof, NaN off it and where unmeasured; u: the way the building faces; xy: as in shape_of."""
+    ok = np.isfinite(d)
+    if ok.sum() < 40: return []
+    far, (r, c) = ndimage.distance_transform_edt(~ok, return_indices=True); near = ndimage.binary_closing(ok, np.ones((5, 5))) | ok
+    d = np.where(near & (far < 2.3), d[r, c], 0.0)       # the survey misses a cell here and there
+    on = ndimage.binary_opening((d > PLANT[0]) & (d < PLANT[1]), np.ones((2, 2))); lab, n = ndimage.label(on); out = []; w = np.array([-u[1], u[0]])
+    def cover(p, v, cuts):
+        """Rectangles over the cells p, cut where that wraps them closer."""
+        for _ in range(12):        # draw in a side that only a few stray cells reach
+            lo, hi = p.min(0), p.max(0); cut = None
+            for k in (0, 1):
+                for edge in (p[:, k] < lo[k] + RES, p[:, k] > hi[k] - RES):
+                    if edge.sum() * RES < .5 * (hi - lo)[1 - k] and edge.sum() < len(p) / 4: cut = edge; break
+                if cut is not None: break
+            if cut is None: break
+            p, v = p[~cut], v[~cut]
+        lo, hi = p.min(0) - RES / 2, p.max(0) + RES / 2; size = hi - lo; full = len(p) * RES ** 2 / size.prod()
+        if full < .68 and cuts and len(p) >= 16:
+            best = None
+            for k in (0, 1):
+                for t in np.arange(lo[k] + 2, hi[k] - 1.5):
+                    a = p[:, k] < t
+                    if a.sum() < 6 or (~a).sum() < 6: continue
+                    s = sum((np.ptp(q, 0) + RES).prod() for q in (p[a], p[~a]))
+                    if best is None or s < best[0]: best = s, a
+            if best and best[0] < .85 * size.prod(): cover(p[best[1]], v[best[1]], cuts - 1); cover(p[~best[1]], v[~best[1]], cuts - 1); return
+        if full < .6 or size.min() < 2.4 or len(p) < 7: return       # a parapet, or a scatter of points
+        q = [a * u + b * w for a, b in ((lo[0], lo[1]), (hi[0], lo[1]), (hi[0], hi[1]), (lo[0], hi[1]))]; out.append((shapely.Polygon(q), float(np.median(v))))
+    for k, at in enumerate(ndimage.find_objects(lab), 1):
+        rr, cc = np.nonzero(lab[at] == k)
+        if len(rr) < 7: continue
+        rr, cc = rr + at[0].start, cc + at[1].start; p = np.column_stack(xy(rr, cc)); cover(np.column_stack([p @ u, p @ w]), d[rr, cc], 3)
+    return sorted(out, key=lambda b: -b[0].area * b[1])[:most]
+
+
 class Tiles:
     """A folder of {x}_{y}.npz files, one per 1 km tile, read a window at a time. Rows run south from the north edge."""
     CELLS = {}           # layer: (cell size in metres, trailing shape)
@@ -156,9 +194,8 @@ class Survey(Tiles):
         p = f'{s.path}/{int(x // TILE)}_{int(n // TILE)}.npz'
         if not os.path.exists(p): return ''
         with np.load(p) as d: return str(d['survey'])
-    def roof(s, g, axes, leaves=None):
-        """The form of a footprint's roof, or None when the survey does not see it. leaves: (cells of canopy, west edge,
-        north edge) from trees.canopy; a house mostly under trees is left to the map."""
+    def _look(s, g, leaves):
+        """Heights over a footprint above the mean ground under it, NaN under leaves; its cells; and their places. None when unseen."""
         w, x0, n1 = s.window(*g.bounds); z = w['roof'].astype('f8')
         if not np.isfinite(z).any(): return None
         if leaves is not None:
@@ -167,7 +204,33 @@ class Survey(Tiles):
         with np.errstate(invalid='ignore'): z = np.where(w['canopy'] > z + 1, np.nan, z)       # branches hang over it
         inside = cells_of(g, .7, z.shape, x0, n1, 1)
         if (inside & np.isfinite(z)).sum() < .25 * inside.sum() or not np.isfinite(w['ground'][inside]).any(): return None
-        return shape_of(z - float(np.nanmean(w['ground'][inside])), inside, lambda r, k: (x0 + (np.asarray(k) + .5) * RES, n1 - (np.asarray(r) + .5) * RES), g, axes)
+        return z - float(np.nanmean(w['ground'][inside])), inside, lambda r, k: (x0 + (np.asarray(k) + .5) * RES, n1 - (np.asarray(r) + .5) * RES), x0, n1
+    def roof(s, g, axes, leaves=None):
+        """The form of a footprint's roof, or None when the survey does not see it. leaves: (cells of canopy, west edge,
+        north edge) from trees.canopy; a house mostly under trees is left to the map."""
+        got = s._look(g, leaves)
+        return shape_of(*got[:3], g, axes) if got else None
+    def plant(s, g, levels, u, leaves=None):
+        """What stands on each flat roof of a building: [(level, rectangle, height above that roof)]. levels: [(polygon, roof
+        height)], where a higher one stands on a lower. A roof the survey saw at another height is left alone."""
+        got = s._look(g, leaves); out = []
+        if not got: return out
+        z, inside, xy, x0, n1 = got
+        for k, (p, h) in enumerate(levels):
+            if p.area < 150: continue
+            on = inside & cells_of(p, 1.0, z.shape, x0, n1, 1)
+            for q, t in levels:
+                if t > h + .5 and q.intersects(p): on &= ~cells_of(q, -1.0, z.shape, x0, n1, 1)
+            v = z[on & np.isfinite(z)]
+            if len(v) < 40: continue
+            low = v[v < np.percentile(v, 75)]; base = float(np.median(low))
+            if abs(base - h) > max(3, .1 * h): continue
+            for box, up in plant(np.where(on, z - base, np.nan), u, xy):
+                up -= float(np.clip(h - base, -1.5, 1.5))       # the roof is drawn at h: keep the top where it was measured
+                if up < 1: continue
+                box = box.intersection(p)
+                if box.geom_type == 'Polygon' and box.area > 5: out.append((k, box, up))
+        return out
 
 
 def cells_of(g, inset, shape, x0, n1, res):

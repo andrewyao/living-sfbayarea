@@ -25,6 +25,12 @@ Roofs hidden under trees are left out of these counts (78 of 3,461); they keep t
 
 A survey's height outranks the map's, with one exception. When the map lists 35 m or more and a survey from before 2023 saw less than 27% of that, the building is taken to be newer than the survey. A map height about 3.3 times too great is feet entered as meters, and the survey corrects it.
 
+### On top of flat roofs
+
+Stair heads, lift rooms and air handlers are drawn as plain boxes on flat roofs of 150 m² or more (buildings of 200 m² or more). A box is a patch of survey cells 1.2 to 14 m above the roof around it, squared to the building, at most 14 to a roof level. Parapets, masts and anything narrower than about 2.4 m are left out.
+
+Checked on 3,164 boxes in six downtown San Francisco tiles: the median error in height above the roof is 0.05 m, and nine in ten are within about 1.8 m. About 5% cover mostly bare roof.
+
 ## Trees
 
 A cell is canopy when its laser pulses came back as several echoes and the photograph's near-infrared shows plants there. Each treetop becomes one tree. The Santa Clara survey labels its plants, so the method was tested there with the labels hidden: it found 96% of the canopy cells.

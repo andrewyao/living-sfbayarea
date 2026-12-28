@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 from shapely.geometry import box
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'tools' / 'bake'))
-from roofs import built_since, Colours, Flat, Gable, Steps, albedo, shape_of
+from roofs import built_since, Colours, Flat, Gable, Steps, albedo, shape_of, plant
 
 
 def roof(w, d, f, noise=.1):
@@ -65,6 +65,22 @@ class Roofs(unittest.TestCase):
         self.assertFalse(built_since(33, 10, 2021)); self.assertFalse(built_since(100, 30.5, 2021)); self.assertFalse(built_since(None, 10, 2021))       # feet as metres
 
     def test_empty_lot_has_no_form(self): self.assertIsNone(roof(20, 20, lambda x, n: 0 * x))
+
+
+class Plant(unittest.TestCase):
+    U = np.array([1.0, 0.0])
+    @staticmethod
+    def xy(r, k): return np.asarray(k) + .5, 40 - (np.asarray(r) + .5)
+    def find(self, d): return plant(d, self.U, self.xy)
+    def test_a_lift_room_is_found_where_it_stands_despite_missed_cells(self):
+        d = np.zeros((40, 40)); d[10:16, 20:30] = 4.0; d[::3, ::4] = np.nan; got = self.find(d); self.assertEqual(len(got), 1)
+        (box, h), = got; self.assertAlmostEqual(h, 4.0); self.assertEqual([round(v) for v in box.bounds], [20, 24, 30, 30])
+    def test_a_parapet_and_a_tower_next_door_are_not_plant(self):
+        d = np.zeros((40, 40)); d[:2] = d[-2:] = 1.5; d[:, :2] = d[:, -2:] = 1.5; self.assertEqual(self.find(d), [])
+        d = np.zeros((40, 40)); d[:, 30:] = 40.0; self.assertEqual(self.find(d), [])
+    def test_an_l_shape_becomes_two_boxes_not_one_that_covers_bare_roof(self):
+        d = np.zeros((40, 40)); d[5:25, 5:11] = 3.0; d[19:25, 5:30] = 3.0; got = self.find(d); self.assertEqual(len(got), 2)
+        self.assertLess(sum(b.area for b, _ in got), 1.15 * (d > 0).sum())
 
 
 if __name__ == '__main__': unittest.main()

@@ -38,15 +38,17 @@ void main(){
   if(vR.r+vR.g+vR.b>.005) roof=vR;
   if(tint==9){ wall=vec3(.84,.84,.82); roof=vec3(.80,.80,.78); }
   wall=mix(vec3(dot(wall,vec3(.333))),wall,.92); wall*=.92+.18*r3;
+  ${'' /* tint 10: a stair head, lift room or plant on a roof, with no windows */}
+  if(tint==10){ wall=mix(vec3(.60,.59,.57),roof,.35)*(.9+.2*r2); roof=mix(roof,vec3(.62,.61,.59),.35); wf=0.; glass=0.; }
   ${'' /* injected landmarks: plain masonry, no window grid. tint 4 is warm stone, tint 7 is the White House */}
   if(tint==4){ wall=vec3(.78,.71,.60); roof=vec3(.66,.58,.48); wf=0.; glass=0.; }
   if(tint==7){ wall=vec3(.93,.92,.89); roof=vec3(.86,.85,.82); wf=0.; glass=0.; }
   float up=N.y, spec=0.; vec3 alb; vec3 emit=vec3(0.); float ao=1.;
   if(up>.32){ alb=roof*(.9+.2*r3); float pitched=1.-smoothstep(.93,.985,up); alb*=.94+.1*noise(vP.xz*.07+r);
     if(pitched>.5&&px<.5) alb*=.93+.09*step(.5,fract(vP.y*3.2));
-    if(pitched<.5&&st!=0&&st!=8){ float g=h21(floor(vP.xz/5.)+r*91.); alb=mix(alb,alb*.72,step(.94,g)*smoothstep(3.,.8,px)); } ao=1.;
+    if(pitched<.5&&st!=0&&st!=8&&tint!=10){ float g=h21(floor(vP.xz/5.)+r*91.); alb=mix(alb,alb*.72,step(.94,g)*smoothstep(3.,.8,px)); } ao=1.;
     ${'' /* the aerial photograph, on roofs low enough to stand where it shows them: a tall building leans away from its footprint */}
-    if(uPhotoOn>.001&&st!=8&&(tint<4||tint==5||tint==8)){ vec4 ph=photoAt(vW.xz); vec3 lw=vec3(.3,.59,.11);
+    if(uPhotoOn>.001&&st!=8&&(tint<4||tint==5||tint==8||tint==10)){ vec4 ph=photoAt(vW.xz); vec3 lw=vec3(.3,.59,.11);
       ${'' /* branches and shade over a roof are not its colour: greener than the roof as a whole, or far darker. On a big flat roof the dark parts are solar panels, and stay */}
       float leaf=smoothstep(.04,.16,(ph.g-max(ph.r,ph.b))/max(ph.g,.02)-max(0.,(roof.g-max(roof.r,roof.b))/max(roof.g,.02))), dim=1.-smoothstep(.3,.6,dot(ph.rgb,lw)/max(dot(roof,lw),.02)); if(st!=0&&pitched<.5) dim=0.;
       alb=mix(alb,ph.rgb,ph.a*(1.-smoothstep(14.,34.,vH))*smoothstep(.4,.7,up)*(1.-max(leaf,dim))*(st==0?.7:1.)); }
@@ -90,7 +92,7 @@ void main(){
     c=mix(c,s*(.75+.25*r3),spec*fr*(st==5?.95:.6)); c+=uSunCol*pow(max(dot(R,uSunDir),0.),90.)*spec*.55*(1.-uCloud); }
   c+=emit*1.15;
   ${'' /* aviation beacons on the tallest roofs */}
-  if(H>uBeacon&&vH>H-3.5&&up<.5) c+=vec3(1.,.05,.02)*uLamps*.22*(.35+.65*smoothstep(-.2,.8,sin(uTime*1.6+r*20.)));
+  if(H>uBeacon&&vH>H-3.5&&up<.5&&tint!=10) c+=vec3(1.,.05,.02)*uLamps*.22*(.35+.65*smoothstep(-.2,.8,sin(uTime*1.6+r*20.)));
   if(uXray>.01){ c=mix(c,c*.28+vec3(.012,.018,.026),uXray); }
   gl_FragColor=vec4(fog(c,vW,cameraPosition),1.);
 }`;

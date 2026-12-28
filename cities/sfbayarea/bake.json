@@ -14,7 +14,7 @@
       {"name": "CA_SantaCruzCounty_2020", "depth": 8, "year": 2020},
       {"name": "CA_FEMA_Z4_B1_2018", "depth": 10, "year": 2018}
     ],
-    "treeCap": 5200
+    "treeCap": 5200, "rooftop": true
   },
   "roofColour": {"year": 2024},
   "photo": true,
