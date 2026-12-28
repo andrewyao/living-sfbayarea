@@ -4,15 +4,25 @@ import { COMMON_FRAG, COMMON_VERT, U } from './env.ts';
 import { PHOTO_FRAG, photoUniforms } from './photo.ts';
 
 const VERT = COMMON_VERT + /* glsl */ `
-attribute vec4 pos4; attribute vec4 attr; attribute vec4 yr4; attribute vec4 roof4; uniform float uYear; varying vec3 vR; varying vec3 vW; varying vec3 vP; varying float vH; varying vec4 vA; varying vec2 vL;
+attribute vec4 pos4; attribute vec4 attr; attribute vec4 yr4; attribute vec4 roof4; attribute vec4 wall4; uniform float uYear; varying vec3 vR; varying vec3 vW; varying vec3 vP; varying float vH; varying vec4 vA; varying vec2 vL; varying vec4 vC;
+// wall4 is a place on a wall, from walls.ts: metres along it from its corner, a number of its own, the height of its top, and the wall's code. WebGL gives (0,0,0,1) where a tile has none, far above any code, and that counts as no wall
 // yr4 holds the year a building was built, low byte then high; a tile without it reads as zero, which always shows
-void main(){ vec4 w=modelMatrix*vec4(pos4.xyz,1.); vW=w.xyz; vP=pos4.xyz*2047.9375; vL=vP.xz; vH=pos4.w*4095.875; vA=floor(attr*255.+.5); vR=roof4.rgb; gl_Position=projectionMatrix*viewMatrix*w;
+void main(){ vec4 w=modelMatrix*vec4(pos4.xyz,1.); vW=w.xyz; vP=pos4.xyz*2047.9375; vL=vP.xz; vH=pos4.w*4095.875; vA=floor(attr*255.+.5); vR=roof4.rgb; vC=wall4.w>.5?vec4(0.):wall4*32767.*vec4(.0625,1.,.125,1.); gl_Position=projectionMatrix*viewMatrix*w;
   if(floor(yr4.x*255.+.5)+floor(yr4.y*255.+.5)*256.>uYear) gl_Position=vec4(2.,2.,2.,1.); }`;
+
+/** Wall colours by style, with a city's `look.walls` laid over the engine's: GLSL that repaints `wall` for a building's random number q. */
+export const STYLES = ['wood', 'brick', 'brownstone', 'stone', 'concrete', 'glass', 'industrial', 'civic', 'structure', 'modern'];
+export function paint(walls: Record<string, string[]> = {}): string {
+  const v = (hex: string) => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`; };
+  return Object.entries(walls).filter(([k]) => STYLES.includes(k)).map(([k, list]) => `if(st==${STYLES.indexOf(k)}){ float q=fract(r*41.3+.17)*${list.length}.; wall=${list.map((c, i) => (i < list.length - 1 ? `q<${i + 1}.?${v(c)}:` : v(c))).join('')}; }`).join('\n  ');
+}
 
 // styles: 0 wood 1 brick 2 brownstone 3 stone 4 concrete 5 glass 6 industrial 7 civic 8 structure 9 modern
 const FRAG = COMMON_FRAG + PHOTO_FRAG + /* glsl */ `
-varying vec3 vR; varying vec3 vW; varying vec3 vP; varying float vH; varying vec4 vA; varying vec2 vL; uniform float uMode,uMaskLo,uKeepN,uBeacon; uniform vec4 uKeep[8];
+varying vec3 vR; varying vec3 vW; varying vec3 vP; varying float vH; varying vec4 vA; varying vec2 vL; varying vec4 vC; uniform float uMode,uMaskLo,uKeepN,uBeacon; uniform vec4 uKeep[8];
 vec3 pick(vec3 a,vec3 b,vec3 c,vec3 d,float r){return r<.25?a:r<.5?b:r<.75?c:d;}
+${'' /* a panel on a wall: its middle, half its size, and the width of a pixel */}
+float panel(vec2 p,vec2 c,vec2 h,float px){ vec2 d=abs(p-c)-h, s=smoothstep(vec2(px),vec2(-px),d); return s.x*s.y; }
 void main(){
   REFLCLIP
   if(uMode>1.5&&farMasked(vL,uMaskLo)) discard;
@@ -33,6 +43,7 @@ void main(){
   else if(st==7){ wall=pick(vec3(.70,.66,.58),vec3(.55,.31,.24),vec3(.64,.62,.58),vec3(.73,.70,.64),r); roof=pick(vec3(.40,.39,.38),vec3(.38,.46,.42),vec3(.45,.43,.41),vec3(.32,.33,.35),r2); fh=3.9; ww=3.; wf=.4; wfh=.56; }
   else if(st==8){ wall=vec3(.62,.60,.57); roof=vec3(.60,.585,.56); wf=0.; }
   else { wall=pick(vec3(.56,.55,.53),vec3(.64,.60,.55),vec3(.40,.38,.37),vec3(.58,.40,.31),r); roof=vec3(.52,.51,.49); fh=3.4; ww=2.1; wf=.6; wfh=.62; glass=.35; }
+  ${paint(CITY.look?.walls)}
   if(tint==2){ wall=vec3(.13,.21,.30); fh=3.8; ww=1.5; wf=.97; wfh=.9; glass=1.; }
   ${'' /* the colour measured from the air; a tile without one reads as black, and keeps the palette */}
   if(vR.r+vR.g+vR.b>.005) roof=vR;
@@ -44,7 +55,8 @@ void main(){
   if(tint==4){ wall=vec3(.78,.71,.60); roof=vec3(.66,.58,.48); wf=0.; glass=0.; }
   if(tint==7){ wall=vec3(.93,.92,.89); roof=vec3(.86,.85,.82); wf=0.; glass=0.; }
   float up=N.y, spec=0.; vec3 alb; vec3 emit=vec3(0.); float ao=1.;
-  if(up>.32){ alb=roof*(.9+.2*r3); float pitched=1.-smoothstep(.93,.985,up); alb*=.94+.1*noise(vP.xz*.07+r);
+  bool front=vC.w>127.5; float code=floor(vC.w-(front?128.:0.)+.5); if(up>.32&&code>1.5&&tint==0){ alb=mix(wall,vec3(.74,.72,.68),.45); ${'' /* the rim of a parapet */} }
+  else if(up>.32){ alb=roof*(.9+.2*r3); float pitched=1.-smoothstep(.93,.985,up); alb*=.94+.1*noise(vP.xz*.07+r);
     if(pitched>.5&&px<.5) alb*=.93+.09*step(.5,fract(vP.y*3.2));
     if(pitched<.5&&st!=0&&st!=8&&tint!=10){ float g=h21(floor(vP.xz/5.)+r*91.); alb=mix(alb,alb*.72,step(.94,g)*smoothstep(3.,.8,px)); } ao=1.;
     ${'' /* the aerial photograph, on roofs low enough to stand where it shows them: a tall building leans away from its footprint */}
@@ -53,16 +65,34 @@ void main(){
       float leaf=smoothstep(.04,.16,(ph.g-max(ph.r,ph.b))/max(ph.g,.02)-max(0.,(roof.g-max(roof.r,roof.b))/max(roof.g,.02))), dim=1.-smoothstep(.3,.6,dot(ph.rgb,lw)/max(dot(roof,lw),.02)); if(st!=0&&pitched<.5) dim=0.;
       alb=mix(alb,ph.rgb,ph.a*(1.-smoothstep(14.,34.,vH))*smoothstep(.4,.7,up)*(1.-max(leaf,dim))*(st==0?.7:1.)); }
   } else {
-    ${'' /* the facade tangent comes from a quantized bearing, so windows hold still however noisy the derivative normal is */}
-    float th=floor(atan(N.x,-N.z)*162.97466+.5)/162.97466; vec2 tq=vec2(cos(th),sin(th)); float u=dot(vP.xz,tq); float v=vH; alb=wall;
-    float win=0., lum=0., id=0.; float top=step(v,H-.5);
+    float v=vH, top=H, W=0., u; alb=wall; bool known=code>1.5&&tint!=2, pitched=false; float id=0., win=0., lum=0., trim=0., thr=r*311.;
+    if(known){ ${'' /* from the wall's own corner, so windows hold still, sit clear of its ends and come out whole */} W=code*.5; top=vC.z; u=vC.x; thr+=floor(vC.y+.5); pitched=H-top>.6; }
+    else { ${'' /* the facade tangent comes from a quantized bearing, so windows hold still however noisy the derivative normal is */} float th=floor(atan(N.x,-N.z)*162.97466+.5)/162.97466; u=dot(vP.xz,vec2(cos(th),sin(th))); thr+=floor(th*20.); }
+    bool house=known&&W<=17.&&top<16.5&&(st<4||st==9), gable=abs(code-1.)<.25;
+    if(gable){ ${'' /* the end of a pitched roof: one small window under the ridge, where there is room */} if(tint==0&&front&&vC.z-v<2.3){ vec2 g=vec2(vC.x,v-vC.z+1.75); float glz=panel(g,vec2(0.),vec2(.34,.42),px*.5), fr=panel(g,vec2(0.),vec2(.48,.56),px*.5); fr*=smoothstep(.5,.15,px); glz*=smoothstep(.5,.15,px); alb=mix(alb,mix(wall,vec3(.80,.78,.73),.6),fr); alb=mix(alb,vec3(.15,.17,.19),glz); spec=glz*.35; } wf=0.; }
     if(wf>.01&&v>0.){
-      float fu=u/ww, fv=v/fh; vec2 ce=floor(vec2(fu,fv)); vec2 fr=fract(vec2(fu,fv))-.5; float ax=px/ww, ay=px/fh; float lod=smoothstep(.95,.34,max(ax,ay*.8)), lodF=smoothstep(1.25,.5,ay);
+      float pitch=ww, ends=0., low=0., n=0., shop=0.;
+      if(known){
+        if(top<30.){ if(house&&st!=1) fh=2.9; n=max(1.,floor((top-.3)/fh+.35)); fh=(top-.5)/n; }
+        if(W<63.){ float m=st==5?0.:min(.5,W*.12), room=W-2.*m, cols=max(1.,floor(room/ww)); pitch=room/cols; u-=m; ends=step(0.,u)*step(u,room)*step(.9,W); if(!house||W>1.1) wf=min(wf*ww/pitch,.8); u=min(max(u,0.),room-.001); if(cols<1.5&&W<3.) wf=min(.72,1.15/max(room,.5)); }
+        else ends=1.;
+      } else ends=1.;
+      ww=pitch; float fu=u/ww, fv=v/fh; vec2 ce=floor(vec2(fu,fv)), fr=fract(vec2(fu,fv))-.5; float ax=px/ww, ay=px/fh, lod=smoothstep(.95,.34,max(ax,ay*.8)), lodF=smoothstep(1.25,.5,ay), near=smoothstep(.55,.2,px);
+      ${'' /* a home keeps its large windows for the street; along the side they are fewer and smaller */}
+      if(house&&!front&&W>3.5){ wf*=.82; wfh*=.86; ends*=step(h21(ce+thr+4.),.8); }
+      if(known&&!house&&front&&ce.y<.5&&H<30.&&(st==1||st==3||st==9)&&r3>.4){ shop=1.; wf=.84; wfh=.62; }
       float wx=smoothstep(wf*.5+ax*.5,wf*.5-ax*.5,abs(fr.x)), wy=smoothstep(wfh*.5+ay*.5,wfh*.5-ay*.5,abs(fr.y-.04)); if(st==5&&r2<.4) wx=1.; if(st==4&&r2>.6) wx=1.;
       ${'' /* too far to resolve windows, a facade still shows its floors as bands of glazing */}
-      win=mix(mix(wf*wfh*.92,wy*wf*.96,lodF),wx*wy,lod)*top; id=h21(ce+vec2(r*311.,floor(th*20.)));
-      vec3 gl=mix(vec3(.13,.15,.17),vec3(.26,.31,.35),r3); alb=mix(alb,mix(gl,wall*.55,glass*.35),win*(.86));
-      if(st!=5&&px<.45&&lod>.5) alb*=1.-.18*smoothstep(wf*.5+.06,wf*.5,abs(fr.x))*smoothstep(wfh*.5+.02,wfh*.5+.10,-(fr.y-.04)+.02)*(1.-win);
+      win=mix(mix(wf*wfh*.92,wy*wf*.96,lodF),wx*wy,lod)*step(v,top-.3)*ends; id=h21(ce+thr);
+      vec3 lightTrim=mix(wall,vec3(.80,.78,.73),st==0||st==9?.7:.4);
+      if(known&&st!=5&&near>.01){ ${'' /* frames and sills */} vec2 q=vec2(abs(fr.x)*ww,(fr.y-.04)*fh); vec2 hw=vec2(wf*ww,wfh*fh)*.5; float fr1=smoothstep(px,-px,(q.x-hw.x-.13)*2.)*smoothstep(px,-px,(abs(q.y+.05)-hw.y-.16)*2.); trim=fr1*ends*step(v,top-.3)*(1.-wx*wy)*near; if(house) win*=1.-.6*near*smoothstep(.05+px*.5,.05-px*.5,abs(q.y-hw.y*.1)); }
+      if(house&&front&&v<fh+.2&&W>4.4){ ${'' /* the ground floor of a house: a garage at one side and the front door by it. The bake sets a bay window over the garage by the same sum */}
+        float gw=W>11.?2.4:1.25, side=r2<.5?1.:-1., gx=r2<.5?.7+gw:W-.7-gw, dx=gx+side*(gw+.95), has=step(.12,fract(r*23.9)); vec2 p=vec2(vC.x,v); float g=panel(p,vec2(gx,1.1),vec2(gw,1.1),px*.5)*has, d=panel(p,vec2(dx,1.08),vec2(.48,1.08),px*.5), gt=panel(p,vec2(gx,1.18),vec2(gw+.16,1.18),px*.5)*has, dt=panel(p,vec2(dx,1.2),vec2(.66,1.22),px*.5);
+        float clearOf=max(panel(p,vec2(gx,1.),vec2(gw+.3,3.),px)*has,panel(p,vec2(dx,1.),vec2(.85,3.),px)); win*=1.-clearOf; trim=mix(trim,max(gt,dt),clearOf); vec3 gc=mix(vec3(.74,.73,.70),wall*.8,step(.55,r3)); gc*=1.-.16*near*smoothstep(.05,.02,abs(fract(v/.55)-.5)*.55);
+        alb=mix(alb,lightTrim,trim); trim=0.; alb=mix(alb,gc,g); alb=mix(alb,pick(vec3(.30,.07,.06),vec3(.07,.14,.13),vec3(.09,.12,.20),vec3(.24,.14,.08),fract(r*61.7)),d); win*=1.-max(g,d); }
+      vec3 gl=mix(vec3(.13,.15,.17),vec3(.26,.31,.35),r3); if(house) gl*=.62; alb=mix(alb,lightTrim,trim); alb=mix(alb,mix(gl,wall*.55,glass*.35),win*(.86));
+      if(shop>.5){ float band=panel(vec2(0.,v),vec2(0.,fh-.35),vec2(1.,.3),px); alb=mix(alb,pick(vec3(.25,.09,.08),vec3(.09,.17,.15),vec3(.12,.14,.20),vec3(.55,.50,.42),fract(r*37.1)),band*.85); }
+      if(!known&&st!=5&&px<.45&&lod>.5) alb*=1.-.18*smoothstep(wf*.5+.06,wf*.5,abs(fr.x))*smoothstep(wfh*.5+.02,wfh*.5+.10,-(fr.y-.04)+.02)*(1.-win);
       ${'' /* who is awake: homes peak in the evening, offices in the day with a sparse late floor */}
       float hr=uHour, home=smoothstep(16.,19.5,hr)*(1.-smoothstep(21.8,25.,hr))+(1.-smoothstep(0.,1.2,hr))*.28+smoothstep(5.2,7.,hr)*(1.-smoothstep(7.5,9.5,hr))*.6, off=smoothstep(6.,8.5,hr)*(1.-smoothstep(17.5,21.5,hr))+.11;
       bool office=H>42.||st==5||st==4||st==7||st==6; float occ=office?off*.56+.06:home*.42+.03; if(st==6) occ*=.35; if(st==3) occ*=.8;
@@ -73,11 +103,14 @@ void main(){
       float L=mix(mix(oc*(.25+1.3*blk*blk),Lf,lodF),on*(.35+1.1*flick*flick),lod); lum=win*L*uLamps*(tint==2?.4:1.); emit+=lc*lum*(office?.95:1.05);
       float floorLine=smoothstep(.06,.0,abs(fract(fv)-.02))*lod; if(st==4||st==3||st==9) alb*=1.-.1*floorLine;
       ${'' /* ground-floor glow for shops */}
-      if((st==1||st==3||st==9||st==5)&&v<4.&&r3>.45) emit+=vec3(1.,.78,.5)*uLamps*.3*smoothstep(.2,1.,v)*(h21(vec2(floor(u/7.),r*31.))>.45?1.:.1)*(1.-smoothstep(1.5,6.,px)*.6);
+      if((st==1||st==3||st==9||st==5)&&v<4.&&r3>.45&&(!known||(front&&!house))) emit+=vec3(1.,.78,.5)*uLamps*.3*smoothstep(.2,1.,v)*(h21(vec2(floor(u/7.),r*31.))>.45?1.:.1)*(1.-smoothstep(1.5,6.,px)*.6);
       spec=win*(.35+glass*.5);
     }
     if(st==0&&px<.25) alb*=.95+.07*step(.5,fract(v*4.));
-    if(st==2&&v<1.4) alb*=.85; if(v>H-.7&&st!=0&&st!=8&&H>6.) alb*=1.1;
+    if(st==2&&v<1.4) alb*=.85; if(!known&&v>H-.7&&st!=0&&st!=8&&H>6.) alb*=1.1;
+    if(known&&tint==0&&st!=8){ float nr=smoothstep(.7,.25,px), e=top-v; ${'' /* shade under the eaves of a pitched roof, a cornice at the top of a flat one, a base, and weather */}
+      if(pitched) alb*=1.-.38*smoothstep(.55,.0,e)*nr; else if(st!=5&&st!=6) { alb=mix(alb,mix(wall,vec3(.80,.78,.73),.5),smoothstep(.42+px,.42-px,e)*nr*(1.-win)); alb*=1.-.25*smoothstep(.75,.42,e)*step(.42,e)*nr; }
+      if(st!=5) alb*=1.-.18*smoothstep(.5+px,.5-px,v)*nr; alb*=.93+.12*noise(vec2(dot(vP.xz,vec2(.7,.7)),v*.35)*.045+r*7.); }
     ao=mix(.52,1.,smoothstep(-1.,9.,v)); if(glass>.5) ao=mix(ao,1.,.3);
   }
   if(tint==1&&H>40.&&up>.12&&up<.93&&vH>H*.72){ alb=vec3(.93,.66,.17); spec=.6; emit+=vec3(1.,.72,.28)*uLamps*.3; } ${'' /* only the curved dome is gilded */}

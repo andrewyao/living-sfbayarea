@@ -158,6 +158,8 @@ export interface City {
     /** the share of trees that keep their leaves all year, 0 to 1; 0.14, the conifers, when left out */ evergreen?: number;
     /** ground colours by material name (park, grass, wood, water, footpath, sidewalk, ...), as #rrggbb */
     ground?: Record<string, string>;
+    /** wall colours by building style (wood, brick, stone, concrete, modern, ...), one to eight #rrggbb each; a building takes one by chance */
+    walls?: Record<string, string[]>;
     /** the water body: shallows, open water and deep water, as #rrggbb */
     water?: [shallow: string, open: string, deep: string];
     /** the colour grade: `warm` is the daylight tint (red, green, blue gains), `sat` scales saturation, `haze` scales distance fog */
@@ -276,6 +278,10 @@ export function check(c: any, id: string): City {
     if (L.ground !== undefined) {
       if (!L.ground || typeof L.ground !== 'object' || Array.isArray(L.ground)) bad('"look.ground" is a map of material name to #rrggbb');
       for (const [k, v] of Object.entries(L.ground)) if (!/^[a-z]+$/.test(k) || !hex(v)) bad(`"look.ground.${k}" must be #rrggbb`);
+    }
+    if (L.walls !== undefined) {
+      if (!L.walls || typeof L.walls !== 'object' || Array.isArray(L.walls)) bad('"look.walls" is a map of building style to a list of #rrggbb');
+      for (const [k, v] of Object.entries(L.walls)) if (!/^[a-z]+$/.test(k) || !Array.isArray(v) || !v.length || v.length > 8 || !v.every(hex)) bad(`"look.walls.${k}" is one to eight #rrggbb colours`);
     }
     if (L.beacons !== undefined && !num(L.beacons, 30, 1000)) bad('"look.beacons" is a height between 30 and 1000 metres');
     if (L.evergreen !== undefined && !num(L.evergreen, 0, 1)) bad('"look.evergreen" is a share between 0 and 1');

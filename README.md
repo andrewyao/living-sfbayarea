@@ -64,7 +64,7 @@ Muni’s schedule file is a separate download. Read and accept the [SFMTA GTFS l
 
 ## How the buildings and trees are made
 
-Footprints come from OpenStreetMap and Overture. A tower mapped in pieces is built from those pieces. USGS LiDAR surveys, flown from 2018 to 2023, give each roof its height and shape (flat, pitched, or stepped) and each tree its place and height. Aerial photographs from 2024 give roofs up to 60 m their color. Walls and windows are drawn, not photographed. [docs/BUILDINGS.md](docs/BUILDINGS.md) says how it works and how accurate it is.
+Footprints come from OpenStreetMap and Overture. A tower mapped in pieces is built from those pieces. USGS LiDAR surveys, flown from 2018 to 2023, give each roof its height and shape (flat, pitched, or stepped) and each tree its place and height. Aerial photographs from 2024 give roofs up to 60 m their color. Walls, windows, doors, bay windows and chimneys are drawn, not photographed or measured. [docs/BUILDINGS.md](docs/BUILDINGS.md) says how it works and how accurate it is.
 
 Google's 3D Tiles and Street View are not used: [their terms](https://cloud.google.com/maps-platform/terms) do not allow building models from them or showing Street View beside another map.
 

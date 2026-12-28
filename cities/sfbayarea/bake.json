@@ -37,6 +37,14 @@
     "house": [["wood", 9], ["stone", 1]],
     "big": [["industrial", 5], ["concrete", 4], ["modern", 1]]
   },
+  "facade": {
+    "eaves": 0.4, "parapets": 0.35, "chimneys": 0.2,
+    "bays": [
+      "Bernal Heights", "Castro/Upper Market", "Excelsior", "Glen Park", "Haight Ashbury", "Hayes Valley", "Inner Richmond", "Inner Sunset",
+      "Lone Mountain/USF", "Marina", "Mission", "Nob Hill", "Noe Valley", "North Beach", "Outer Richmond", "Pacific Heights", "Potrero Hill",
+      "Presidio Heights", "Russian Hill", "Sunset/Parkside", "Western Addition"
+    ]
+  },
   "bridges": [
     {
       "name": "Golden Gate Bridge",

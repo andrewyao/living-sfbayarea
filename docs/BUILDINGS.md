@@ -9,6 +9,7 @@ Footprints come from OpenStreetMap and Overture. Their heights, roof shapes and 
 | Heights, roof shapes, colors | `tools/bake/roofs.py` | both |
 | Trees | `tools/bake/trees.py` | both |
 | Towers mapped in pieces | `tools/bake/parts.py` | OpenStreetMap |
+| Which wall faces the street, and house details | `tools/bake/facade.py` | OpenStreetMap; details are invented |
 
 ## Roofs
 
@@ -31,6 +32,18 @@ Stair heads, lift rooms and air handlers are drawn as plain boxes on flat roofs 
 
 Checked on 3,164 boxes in six downtown San Francisco tiles: the median error in height above the roof is 0.05 m, and nine in ten are within about 1.8 m. About 5% cover mostly bare roof.
 
+## Walls and house details
+
+Every wall in a tile carries its width and whether it faces the street, in one byte beside the roof color (`walls` in `tools/bake/facade.py`). The front is the wall turned toward the nearest street, unless another building stands against it. The shader in `web/src/engine/buildings.ts` measures from the corner of the wall, so windows come out whole and clear of its ends.
+
+These details are invented, to look like the place. They do not show what a particular house has:
+
+- **Doors, garages, windows, shopfronts and trim** are drawn by the shader. Doors and garages are only on the street side.
+- **Wall colors** are picked at random for each building from `look.walls` in `city.json`.
+- **Eaves, parapets, chimneys and bay windows** are real shapes, set by `facade` in `bake.json`. Bays are only in the San Francisco neighborhoods it lists, on fronts 5 to 10 m wide with two floors or more, and not where the outline has a bay already. A parapet adds 0.35 m to the measured height of a small flat roof.
+
+Only the nearest tiles have these shapes. Tiles further off keep plain boxes.
+
 ## Trees
 
 A cell is canopy when its laser pulses came back as several echoes and the photograph's near-infrared shows plants there. Each treetop becomes one tree. The Santa Clara survey labels its plants, so the method was tested there with the labels hidden: it found 96% of the canopy cells.
@@ -52,4 +65,4 @@ Elsewhere species are not known, so three trees in four, picked at random, keep 
 
 ## What is not measured
 
-Walls and windows are drawn. Roofs over 60 m keep a drawn color, because tall buildings lean in the photographs. Nine tiles, almost all water, have no survey.
+Walls, windows and house details are drawn. Roofs over 60 m keep a drawn color, because tall buildings lean in the photographs. Nine tiles, almost all water, have no survey.

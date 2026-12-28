@@ -23,7 +23,7 @@ sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from geo import *
 from blend import make_style, clear_of, seat, hag_window, canopy_peaks, without_near, roof_height
 from bridges import Bridges, Road
-import parts, roofs, trees
+import facade, parts, roofs, trees
 
 GEO, OUT = sys.argv[1], sys.argv[2]
 # what only someone local knows, all optional: {"fresh": [names of dammed or fresh water], "dense": [area names], "landmarks": [[regex, style, tint]]}
@@ -144,6 +144,9 @@ for g, c, link, br, tn, ly, name, ln, ow, svc, ref, sw, hw, ms, lit in L['road']
     if hw == 'footway' and g.length < 4: continue
     ROADS.append((g, c, MAT[mat], w, br, lyr, one, n, name, link, lit))
 rd_tree = STRtree([r[0] for r in ROADS])
+# the streets a house can face: no motorway, ramp, bridge, drive or path
+STREET = facade.Street([r[0] for r in ROADS if 2 <= r[1] <= 5 and not r[4] and not r[9]])
+SHAPES = facade.Shapes.read(BAKE.get('facade'))
 RAILS = [(g, k, br, tn, n, s) for g, k, br, tn, ly, n, s, u in L['rail'] if not tn]
 rl_tree = STRtree([r[0] for r in RAILS])
 RUN = [(g, k, (float(w) if w.replace('.', '').isdigit() else (45 if k == 'runway' else 22))) for g, k, r, w in L['runway']]
@@ -502,12 +505,13 @@ def landmark_height(nm):
 
 def rnd01(x, n): return (math.sin(x * 12.9898 + n * 78.233) * 43758.5453) % 1.0
 class BMesh:
-    def __init__(s): s.p = []; s.a = []; s.i = []; s.c = []; s.n = 0
-    def add(s, v, base, sty, rnd, idx, top, ox, on, tint=0, col=roofs.Colours.NONE):
+    def __init__(s, marked=False): s.p = []; s.a = []; s.i = []; s.c = []; s.n = 0; s.marked = marked       # marked: walls carry their width, for the near tiles
+    def add(s, v, base, sty, rnd, idx, top, ox, on, tint=0, col=roofs.Colours.NONE, front=None):
+        idx, code = facade.walls(v, idx, front) if s.marked else (idx, np.zeros(len(v), 'u1'))
         q = np.empty((len(v), 4), 'i2'); q[:, 0] = np.clip(np.round((v[:, 0] - ox) * Q), -32767, 32767); q[:, 1] = np.clip(np.round(v[:, 2] * Q), -32767, 32767)
         q[:, 2] = np.clip(np.round(-(v[:, 1] - on) * Q), -32767, 32767); q[:, 3] = np.clip(np.round((v[:, 2] - base) * 8), -32767, 32767)
         a = np.tile(np.array([sty, int(rnd * 255), min(255, int(round(top - base))), tint], 'u1'), (len(v), 1))
-        s.c.append(np.tile(np.array([*col, 0], 'u1'), (len(v), 1))); s.p.append(q); s.a.append(a); s.i.append(np.asarray(idx, 'i8').reshape(-1) + s.n); s.n += len(v)
+        s.c.append(np.column_stack([np.tile(np.array(col, 'u1'), (len(v), 1)), code])); s.p.append(q); s.a.append(a); s.i.append(np.asarray(idx, 'i8').reshape(-1) + s.n); s.n += len(v)
     def secs(s, pre=''):
         if not s.n: return {}
         i = np.concatenate(s.i).astype('u4'); i = i.astype('u2') if s.n < 65536 else i
@@ -530,14 +534,6 @@ def obb(p):
     c = np.asarray(shapely.geometry.polygon.orient(r).exterior.coords)[:4, :2]; a, b = np.hypot(*(c[1] - c[0])), np.hypot(*(c[2] - c[1]))
     if a < b: c = np.roll(c, -1, axis=0); a, b = b, a
     return c, a, b, r.area
-def gable(c, z0, eave, ridge, hip, below=4.0):
-    m1, m2 = (c[1] + c[2]) / 2, (c[3] + c[0]) / 2; d = m2 - m1; m1, m2 = m1 + d * hip, m2 - d * hip
-    V = np.array([[*q, z0 - below] for q in c] + [[*q, eave] for q in c] + [[*m1, ridge], [*m2, ridge]])
-    I = []
-    for k in range(4): j = (k + 1) % 4; I += [k, j, 4 + k, j, 4 + j, 4 + k]
-    I += [4, 5, 8, 4, 8, 9, 6, 7, 9, 6, 9, 8, 5, 6, 8, 7, 4, 9]
-    return V, np.array(I)
-
 # Index OSM tree nodes & lamps by tile
 OSM_TREES = collections.defaultdict(list)
 for x, y, lt, ht in L.get('tree', []):
@@ -608,7 +604,7 @@ def survey_style(hull, x, n, h, r):
 
 def building_tile(tx, ty):
     x0, n0 = tx * TILE, ty * TILE; ox, on = x0 + 500, n0 + 500; bx = box(x0, n0, x0 + TILE, n0 + TILE)
-    B, M = BMesh(), BMesh(); names = {}; info = []; tall = []
+    B, M = BMesh(True), BMesh(); names = {}; info = []; tall = []
     bld_geoms = []; tot_plant = [0]
     def emit_mid(foot, z0, top, sty, r, tint=0, col=roofs.Colours.NONE):
         o = obb(foot)
@@ -676,6 +672,18 @@ def building_tile(tx, ty):
             if not flat[k]: continue
             base = z0 + lift + levels[k][1]; v, t = extrude(q, base, base + up, .2); tot_plant[0] += 1
             for mesh in (B, M) if q.area * up > 90 else (B,): mesh.add(v, z0, sty, r, t, base + up, ox, on, 10, col)
+    near = STRtree([bg[k] for k in ks])
+    def dress(g, ring, top, r, sty, hood, z0, col, bays):
+        """The front of a house as (start, end), and the bay window it carries over its garage."""
+        f = STREET.front(ring, near)
+        if f is None: return None
+        w = float(np.hypot(*(f[1] - f[0]))); q = int(r * 255) / 255
+        if bays and hood in SHAPES.bays and 5 <= w <= 10 and 5.6 <= top <= 16 and sty in (0, 1, 3, 9) and (q * 17.7 + .41) % 1 < .75:
+            u = (f[1] - f[0]) / w; along = shapely.get_coordinates(g) @ u
+            if w > .8 * np.ptp(along):       # a front in pieces has its bay in the outline already
+                n, each = facade.storeys(top)
+                if n > 1: v, t = facade.bay(f, 0 if (q * 7.31 + .13) % 1 < .5 else 1, z0 + each - .1, z0 + top - .3); B.add(v, z0, sty, r, t, z0 + top, ox, on, 0, col)
+        return f[:2]
     for k in ks:
         hgt, fl, minh, rs, sub, cls, _, name, _ = rows[k]; g = bg[k]; x, n = cent[k]
         if BAREA[k] < 12 or BRIDGES.replaces(g): continue
@@ -747,14 +755,25 @@ def building_tile(tx, ty):
                     rise = min(o[2] * .38, h * .38, 3.6) * (0.65 + r * .35)
                     rise = min(rise, max(1.0, h - 2.6)); hip = 0.0 if r < .65 else min(.28, o[2] / o[1] * .38)
                 ps = p.simplify(0.6)
-                if area / o[3] > 0.82: v, t = gable(o[0], z0, z0 + h - rise, z0 + h, hip)
+                front = None
+                if area / o[3] > 0.82:
+                    front = dress(p, o[0], h - rise, r, sty, hood, z0, col, False) if tint == 0 else None; over = [0.] * 4
+                    if SHAPES.eaves and tint == 0:       # none where the next house stands against the wall
+                        q = o[0]; mid = (q + np.roll(q, -1, axis=0)) / 2; out = np.roll(q, -1, axis=0) - q; out = np.column_stack([out[:, 1], -out[:, 0]]) / np.maximum(np.hypot(*out.T), 1e-6)[:, None]
+                        over = [0. if len(near.query(shapely.Point(*a), predicate='within')) else SHAPES.eaves for a in mid + out * (SHAPES.eaves + .3)]
+                    v, t = facade.gable(o[0], z0, z0 + h - rise, z0 + h, hip, over)
+                    if tint == 0 and sty != 6 and area > 60 and (r * 53.7) % 1 < SHAPES.chimneys:
+                        a, b = extrude(Polygon(facade.chimney(o[0], z0 + h, hip, r)), z0 + h - 1.2, z0 + h + .8, 0); B.add(a, z0, sty, r, b, z0 + h + .8, ox, on, 10, (120, 74, 60))
                 else:
-                    v, t = extrude(ps if ps.geom_type == 'Polygon' and ps.is_valid else p, z0, z0 + h - rise); v1, t1 = gable(o[0] * .86 + o[0].mean(0) * .14, z0, z0 + h - rise - .1, z0 + h, hip, 0); t = np.concatenate([t, t1 + len(v)]); v = np.concatenate([v, v1])
-                B.add(v, z0, sty, r, t, z0 + h, ox, on, tint, col)
+                    v, t = extrude(ps if ps.geom_type == 'Polygon' and ps.is_valid else p, z0, z0 + h - rise); v1, t1 = facade.gable(o[0] * .86 + o[0].mean(0) * .14, z0, z0 + h - rise - .1, z0 + h, hip, [0.] * 4, 0); t = np.concatenate([t, t1 + len(v)]); v = np.concatenate([v, v1])
+                    front = dress(p, shapely.get_coordinates(shapely.geometry.polygon.orient(ps if ps.geom_type == 'Polygon' and ps.is_valid else p).exterior), h - rise, r, sty, hood, z0, col, False) if tint == 0 else None
+                B.add(v, z0, sty, r, t, z0 + h, ox, on, tint, col, front)
             else:
                 ps = p.simplify(0.35)
                 if ps.geom_type != 'Polygon' or not ps.is_valid: ps = p
-                v, t = extrude(ps, z0, z0 + h); B.add(v, z0, sty, r, t, z0 + h, ox, on, tint, col)
+                ring = shapely.get_coordinates(shapely.geometry.polygon.orient(ps).exterior); front = dress(p, ring, h, r, sty, hood, z0, col, True) if tint == 0 else None
+                rim = facade.rimmed(ring, z0, z0 + h, SHAPES.parapets) if SHAPES.parapets and tint == 0 and 40 < area < 600 and 3.5 < h < 20 and not len(ps.interiors) else None
+                v, t = rim or extrude(ps, z0, z0 + h); B.add(v, z0, sty, r, t, z0 + h, ox, on, tint, col, front)
                 if form and tint == 0: rooftop(p, [(p, form.h)], [True], z0, lift, sty, r, col)
             emit_mid(p, z0, z0 + (h - rise / 2 if form and pitched else h if sty or form else h * .9), sty, r, tint, col)
 

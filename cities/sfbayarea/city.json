@@ -24,7 +24,15 @@
     ]
   },
   "noTrees": [[-5150, 900, -3250, -650], [-4750, -650, -3250, -1000]],
-  "look": { "beacons": 200, "evergreen": 0.75 },
+  "look": {
+    "beacons": 200, "evergreen": 0.75,
+    "walls": {
+      "wood": ["#e9e2d0", "#d9d3c4", "#c9d3d2", "#e6d3a8", "#b9c6b4", "#e3c4b0", "#a9b7c4", "#f0ece2"],
+      "stone": ["#e6dcc6", "#dccbb0", "#efe7d8", "#d6c3b2", "#e4d2b8"],
+      "brick": ["#8a7770", "#7b6a64", "#a49388", "#bdb1a3"],
+      "modern": ["#d4d0c8", "#9a9892", "#c2b6a4", "#7d8488", "#e2ddd2"]
+    }
+  },
   "view": {
     "open": { "x": -4857, "z": 1364, "dist": 4800, "az": 32, "tilt": 30 },
     "openPhone": { "x": -4857, "z": 1364, "dist": 6400, "az": 32, "tilt": 32 }
