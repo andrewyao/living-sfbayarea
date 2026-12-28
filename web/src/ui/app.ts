@@ -312,16 +312,40 @@ export class App {
   /** Called once the engine is up: learn whether this city can show itself in a year. */
   learnYears() { void this.en.city.yearSpan().then((s) => { this.span = s; }); }
   private renderFuture() {
-    const f = this.hooks.future; if (!f?.models.length) return; const rising = f.models.filter((m) => m.s).length;
+    const f = this.hooks.future; if (!f?.models.length) return; if (f.span) { this.renderYearsToCome(f, f.span); return; } const rising = f.models.filter((m) => m.s).length;
     this.drawer.append(h('div', { class: 'dh' }, h('h2', {}, 'The city to come')),
       this.sw('Show buildings that are approved or rising', f.on, (v) => { put('future', v); void f.show(v); }),
       h('p', { class: 'quiet' }, `${f.models.length} buildings: ${f.models.length - rising} approved in blue, ${rising} under construction in amber. They stand among today's buildings, including any they will replace. ${f.credit}.`));
   }
+  /** The years ahead, for a city whose models carry an estimated year. The first step is today. */
+  private renderYearsToCome(f: Future, s: { from: number; to: number }) {
+    const label = h('b', {}), count = h('p', { class: 'quiet', role: 'status' }), n = (v: number) => v.toLocaleString('en-US');
+    const inp = h('input', { type: 'range', min: String(s.from), max: String(s.to), step: '1', value: String(f.until ?? s.from), 'aria-label': 'Estimated year', oninput: () => { this.stopAhead(); go(+inp.value); } }) as HTMLInputElement;
+    const tell = () => {
+      const y = f.until ?? s.from, l = f.standing, homes = l.reduce((t, m) => t + (m.p[3] ?? 0), 0), text = y > s.from ? `About ${y}` : 'Today'; inp.value = String(y); label.textContent = text; inp.setAttribute('aria-valuetext', y > s.from ? `${text}, estimated` : text);
+      count.textContent = y > s.from ? `${n(l.length)} buildings with ${n(homes)} homes could stand by then. The year is an estimate.` : 'Move the slider to see what is planned.';
+    };
+    const go = (y: number) => { void f.showYear(y); tell(); this.pastNote(); };
+    const play = h('button', { onclick: () => {
+      if (this.ahead) { this.stopAhead(); return; } if ((f.until ?? s.from) >= s.to) go(s.from); play.textContent = 'Stop';
+      this.ahead = { timer: setInterval(() => { go((f.until ?? s.from) + 1); if (f.until! >= s.to) this.stopAhead(); }, 700), done: () => (play.textContent = 'Play') };
+    } }, 'Play');
+    this.stopAhead(); f.until ??= s.from; tell();
+    const key = (c: string, t: string) => h('span', {}, h('i', { style: `background:${c}` }), t);
+    this.drawer.append(h('div', { class: 'dh' }, h('h2', {}, 'The city to come'), play), h('div', { class: 'yearrow' }, inp, label), count,
+      h('p', { class: 'fkey' }, key('#e09e57', 'Under construction'), key('#6b99e0', 'Approved'), key('#c780cc', 'Proposed')),
+      h('p', { class: 'quiet' }, `San Francisco’s large projects as plain blocks. No one publishes finish dates: each year is guessed from the project’s stage and size, and some heights and footprints are estimates. Many will change or never be built. Buildings they replace still show. ${f.credit}.`));
+    if (f.plans.length) this.drawer.append(h('div', { class: 'dh' }, h('h2', {}, 'Large plans, not drawn')), h('p', { class: 'quiet' }, 'Homes still to come on sites without a building for each lot.'),
+      h('ul', { class: 'res plans' }, ...f.plans.map((p) => h('li', {}, h('button', { onclick: () => this.en.rig.flyTo({ x: p.x, z: p.z, dist: 2600, tilt: 40 }) }, h('span', {}, p.n), h('span', {}, `${n(p.homes)} homes`))))));
+  }
+  private ahead: { timer: ReturnType<typeof setInterval>; done: () => void } | null = null;
+  private stopAhead() { if (this.ahead) { clearInterval(this.ahead.timer); this.ahead.done(); this.ahead = null; } }
   /** While a map of the past is on the ground, say which and whose it is, with a way back. */
   private pastNote() {
-    const p = this.hooks.past, m = p?.current, y = this.year, old = document.getElementById('pastnote');
-    if (!m && y == null) { if (old) document.body.removeChild(old); return; }
+    const p = this.hooks.past, m = p?.current, y = this.year, old = document.getElementById('pastnote'), f = this.hooks.future, ahead = f?.span && f.on ? f.until : null;
+    if (!m && y == null && ahead == null) { if (old) document.body.removeChild(old); return; }
     const el = old ?? h('div', { id: 'pastnote', role: 'status' }); if (!old) document.body.append(el);
+    if (ahead != null) { el.replaceChildren(h('b', {}, `About ${ahead}`), h('span', {}, ` Estimated · ${f!.credit}`), h('button', { title: 'Back to today', 'aria-label': 'Back to today', onclick: () => { this.stopAhead(); void f!.showYear(f!.span!.from); this.pastNote(); if (this.open === 'time') this.renderTime(); } }, 'Today')); return; }
     const text = y === Infinity ? ` Buildings approved or rising · ${this.hooks.future?.credit ?? ''}` : m ? ` ${m.photo ? 'Air photograph' : m.name.replace(/\s*\([^)]*\)\s*$/, '')}${y != null && m.year !== y ? ` (${m.year})` : ''} · ${m.credit}` : ' No map of that time for the place in view';
     const today = () => { if (this.playing) { clearInterval(this.playing); this.playing = null; } this.year = null; void this.en.city.showYear(null); p?.show(null); void this.hooks.future?.show(this.wantsFuture()); this.pastNote(); if (this.open === 'time') this.renderTime(); };
     el.replaceChildren(h('b', {}, y != null ? this.yearText(y) : String(m!.year)), h('span', {}, text), h('button', { title: 'Back to today', 'aria-label': 'Back to today', onclick: today }, 'Today'));

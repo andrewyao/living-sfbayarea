@@ -68,6 +68,16 @@ Footprints come from OpenStreetMap and Overture. A tower mapped in pieces is bui
 
 Google's 3D Tiles and Street View are not used: [their terms](https://cloud.google.com/maps-platform/terms) do not allow building models from them or showing Street View beside another map.
 
+## San Francisco to come
+
+The time panel has a slider for the years ahead. It draws the city's large planned projects as plain blocks. Most stand on their own lot; a project on several lots names only one, so its block is spread over neighboring lots and marked as an estimate. The city publishes each project's stage but no finish date, so every year is an estimate from the stage and size; the assumptions are in one table at the top of `cities/sfbayarea/bake/pipeline.py`. Heights come from the project's description, or are estimated and marked so. The largest master plans are listed, not drawn. Nothing outside San Francisco is covered yet.
+
+The pipeline is published every quarter. After the map is baked, build or refresh this layer on its own (delete `.geo/sfbayarea/future` first to fetch a new quarter):
+
+```sh
+CITY=sfbayarea .geo/venv-world/bin/python cities/sfbayarea/bake/future.py .geo/sfbayarea web/public/city
+```
+
 ## Test and publish
 
 ```sh
@@ -84,6 +94,7 @@ Publishing needs access to the site's Cloudflare account.
 - **Map:** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL) and [Overture Maps Foundation](https://overturemaps.org/)
 - **Building heights, roof shapes and trees:** [USGS 3DEP LiDAR](https://www.usgs.gov/3d-elevation-program), surveys from 2018 to 2023 (public domain)
 - **Street tree species in San Francisco:** [Street Tree Inventory](https://data.sf.gov/d/tkzw-k3nq), San Francisco Public Works (public domain, PDDL)
+- **Planned buildings in San Francisco:** [Development Pipeline](https://data.sf.gov/d/6jgi-cpb4) (CC0) and [parcels](https://data.sf.gov/d/acdm-wktn), San Francisco Planning and DataSF. Years are this project's estimates
 - **Roof colors:** [USDA NAIP](https://planetarycomputer.microsoft.com/dataset/naip) aerial photographs, 2024 (public domain)
 - **Neighborhoods:** [DataSF](https://data.sf.gov/) and US Census Bureau
 - **BART lines and arrival predictions:** [BART](https://www.bart.gov/schedules/developers)

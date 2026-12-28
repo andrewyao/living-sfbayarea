@@ -206,6 +206,9 @@ six in the last steps of its bake; copy and adapt its scripts.
 | Tours | `tours/tours.json` | Lists them in the places panel; flies stop to stop with text, picture and narration | `cities/boston/bake/tours.py` (needs a free key) |
 | Years | `years/meta.json`, `years/<kind>/<tx>_<ty>.bin.gz` | A slider in the time panel shows the city as it stood in a year | `cities/boston/bake/years.ts` (needs the records) |
 
+A city to come may also give each model an estimated year (`y`), and 1 where its height (`h`) or outline (`f`) is an estimate, and list plans it
+does not draw (`plans`). The switch then becomes a slider of years. `cities/sfbayarea/bake/future.py` does this from planning records.
+
 The formats are described at the top of `web/src/live/records.ts`, `overlays.ts`, `pastmaps.ts`, `future.ts` and `tours.ts`. Each layer has its own
 version, so it can be rebuilt and deployed without touching the tiles; `deploy/push.sh` sends what changed. The letters
 `b f g l m t` are taken by the tiles themselves.

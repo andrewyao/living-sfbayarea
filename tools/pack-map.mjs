@@ -13,7 +13,7 @@ for (const f of files(from)) {
   try { linkSync(join(from, f), out); } catch { copyFileSync(join(from, f), out); }
 }
 const kept = 'Cache-Control: public, max-age=31536000, immutable';
-const top = readdirSync(to).filter((f) => f !== 'meta.json').map((f) => (statSync(join(to, f)).isDirectory() ? `${f}/*` : f));
+const top = readdirSync(to).filter((f) => f !== 'meta.json').map((f) => (statSync(join(to, f)).isDirectory() ? `${f}/*` : f)).map((f) => (f === 'future/*' ? 'future/mesh.bin.gz' : f));   // future/meta.json names the mesh's version, so it must stay fresh
 writeFileSync(join(site, '_headers'), [`${base}assets/*`, ...top.map((f) => `${base}city/${f}`)].map((p) => `${p}\n  ${kept}\n`).join('')
   + `${base}*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  X-Frame-Options: SAMEORIGIN\n`);
 const all = files(site), big = all.filter((f) => statSync(join(site, f)).size > MAX_BYTES);

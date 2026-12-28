@@ -67,5 +67,51 @@
   "observedLatency": null,
   "class": "static",
   "status": "baked"
+ },
+ {
+  "id": "sf-development-pipeline",
+  "name": "San Francisco Development Pipeline",
+  "provider": "San Francisco Planning via DataSF",
+  "category": "Geodata",
+  "docs": "https://data.sf.gov/d/6jgi-cpb4",
+  "endpoint": "https://data.sf.gov/resource/6jgi-cpb4.json",
+  "dataType": "JSON: projects with stage, homes, floor area and lot",
+  "coverage": "San Francisco",
+  "updateFrequency": "Quarterly",
+  "license": "Public domain (CC0 1.0)",
+  "tested": {
+   "at": "2026-12-28",
+   "result": "2026 Q3: 1,920 records; 209 large new buildings drawn, 19 master plans listed"
+  },
+  "limitations": "No finish dates and no height field: years are estimated from the stage, 185 heights are read from descriptions and 24 estimated. The planner, sponsor and contact fields are not downloaded.",
+  "auth": "None",
+  "pricing": "Free",
+  "rateLimit": "None published",
+  "observedLatency": null,
+  "class": "static",
+  "status": "baked"
+ },
+ {
+  "id": "sf-parcels",
+  "name": "Parcels, active and retired",
+  "provider": "City and County of San Francisco via DataSF",
+  "category": "Geodata",
+  "docs": "https://data.sf.gov/d/acdm-wktn",
+  "endpoint": "https://data.sf.gov/resource/acdm-wktn.json",
+  "dataType": "Lot outlines",
+  "coverage": "San Francisco",
+  "updateFrequency": "Daily",
+  "license": "Public domain (PDDL)",
+  "tested": {
+   "at": "2026-12-28",
+   "result": "All 209 lots asked for were found"
+  },
+  "limitations": "A project on several lots names only one; 20 are spread over their block and marked as estimates.",
+  "auth": "None",
+  "pricing": "Free",
+  "rateLimit": "None published",
+  "observedLatency": null,
+  "class": "static",
+  "status": "baked"
  }
 ]
