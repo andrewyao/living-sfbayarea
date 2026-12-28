@@ -7,7 +7,7 @@
       "routes": ["Caltrain", "California High-Speed Rail"],
       "timing": "In engineering. Completion in the 2030s, pending funding.", "opens": null,
       "link": "https://www.tjpa.org/portaldtx/about-portal", "statusLink": "https://www.sfcta.org/projects/portal",
-      "geometry": "geometry/the-portal.geojson", "checked": null
+      "geometry": "geometry/the-portal.geojson", "checked": "2026-12-28"
     },
     {
       "id": "train-control-phase-1", "name": "Muni Metro train control upgrade, first phase", "kind": "existing-line-upgrade", "state": "planned",
@@ -15,7 +15,7 @@
       "routes": ["N", "T"],
       "timing": "In detailed design. Technology demonstration from 2027; whole system projected for 2034.", "opens": null,
       "link": "https://www.sfmta.com/projects/train-control-upgrade-project", "statusLink": "https://www.sfmta.com/projects/train-control-upgrade-project",
-      "geometry": "geometry/train-control-phase-1.geojson", "checked": null
+      "geometry": "geometry/train-control-phase-1.geojson", "checked": "2026-12-28"
     },
     {
       "id": "transbay-howard", "name": "Transbay Howard Street, 4th Street to The Embarcadero", "kind": "street", "state": "construction",
@@ -23,7 +23,7 @@
       "routes": [],
       "timing": "Construction began in February 2026 and is expected to continue through late 2028.", "opens": null,
       "link": "https://www.sfmta.com/projects/transbay-howard-streetscape-improvement-project", "statusLink": "https://www.sfmta.com/projects/transbay-howard-streetscape-improvement-project",
-      "geometry": "geometry/transbay-howard.geojson", "checked": null
+      "geometry": "geometry/transbay-howard.geojson", "checked": "2026-12-28"
     },
     {
       "id": "howard-4th-11th", "name": "Howard Street, 4th to 11th Street", "kind": "street", "state": "planned",
@@ -31,7 +31,7 @@
       "routes": [],
       "timing": "Design complete; a contractor is being chosen. Construction expected to finish in 2029.", "opens": null,
       "link": "https://www.sfmta.com/howard-streetscape-project", "statusLink": "https://www.sfmta.com/projects/folsom-howard-streetscape-project",
-      "geometry": "geometry/howard-4th-11th.geojson", "checked": null
+      "geometry": "geometry/howard-4th-11th.geojson", "checked": "2026-12-28"
     },
     {
       "id": "islais-creek-bridge", "name": "Islais Creek Bridge on Third Street", "kind": "structure", "state": "planned",
@@ -39,7 +39,7 @@
       "routes": ["T"],
       "timing": "Environmental review complete; funding pending. Construction planned for fall 2028 to fall 2030.", "opens": null,
       "link": "https://sfpublicworks.org/node/35198", "statusLink": "https://sfpublicworks.org/node/35198",
-      "geometry": "geometry/islais-creek-bridge.geojson", "checked": null
+      "geometry": "geometry/islais-creek-bridge.geojson", "checked": "2026-12-28"
     },
     {
       "id": "bay-skyway-ybi", "name": "Bay Skyway on Yerba Buena Island", "kind": "street", "state": "construction",
@@ -47,7 +47,7 @@
       "routes": [],
       "timing": "Under construction; expected in 2028, except for a loop ramp that has no funding yet.", "opens": null,
       "link": "https://mtc.ca.gov/planning/transportation/bicycle-pedestrian-micromobility/bay-skyway", "statusLink": null,
-      "geometry": null, "checked": null
+      "geometry": null, "checked": "2026-12-28"
     },
     {
       "id": "bay-skyway-west-span", "name": "Bay Skyway across the west span", "kind": "street", "state": "study",
@@ -55,7 +55,7 @@
       "routes": [],
       "timing": "2034 at the earliest.", "opens": null,
       "link": "https://mtc.ca.gov/planning/transportation/bicycle-pedestrian-micromobility/bay-skyway", "statusLink": null,
-      "geometry": null, "checked": null
+      "geometry": null, "checked": "2026-12-28"
     },
     {
       "id": "pennsylvania-avenue-extension", "name": "Pennsylvania Avenue rail tunnel", "kind": "extension", "state": "study",
@@ -63,7 +63,7 @@
       "routes": ["Caltrain", "California High-Speed Rail"],
       "timing": "Options under study; no dates.", "opens": null,
       "link": "https://www.sfcta.org/projects/pennsylvania-avenue-extension", "statusLink": null,
-      "geometry": null, "checked": null
+      "geometry": null, "checked": "2026-12-28"
     },
     {
       "id": "central-subway-north-beach", "name": "Central Subway to North Beach", "kind": "extension", "state": "study",
@@ -71,7 +71,7 @@
       "routes": ["T"],
       "timing": "The study is due to end in May 2028.", "opens": null,
       "link": "https://www.sfcta.org/sites/default/files/2026-06/SFCTA_Board_Item9_CentralSubwayNorthBeachExtensionStudyMEMO_2026-06-23.pdf", "statusLink": null,
-      "geometry": null, "checked": null
+      "geometry": null, "checked": "2026-12-28"
     },
     {
       "id": "geary-19th-subway", "name": "Geary and 19th Avenue subway", "kind": "extension", "state": "study",
@@ -79,7 +79,7 @@
       "routes": [],
       "timing": "Study report in May 2026; no dates.", "opens": null,
       "link": "https://www.sfcta.org/sites/default/files/2026-05/SFCTA_CAC_Item12_Geary-19thSubwayStudyFinalReportMEMO_2026-05-27.pdf", "statusLink": null,
-      "geometry": null, "checked": null
+      "geometry": null, "checked": "2026-12-28"
     }
   ]
 }
