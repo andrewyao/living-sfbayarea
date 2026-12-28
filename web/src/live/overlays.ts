@@ -11,17 +11,19 @@ import { LAYERS, addLayer, type Layer } from './layers.ts';
  * They are drawn over the city and show through it: most of them are under the ground or not there yet. Lines are a few
  * pixels wide whatever the distance, with a faint wider band behind, since a hairline is lost against streets and roofs.
  */
+/** A planned work to browse, such as a rail extension: drawn on one of the overlays when it has a settled place. */
+export interface Work { id: string; name: string; state: 'construction' | 'planned' | 'study'; summary: string; routes: string[]; timing: string | null; link: string | null; /** the overlay that draws it */ layer: string | null; /** how exact the line is */ precision: string | null; /** the day a person checked it */ checked: string | null; x?: number; z?: number; span?: number }
 interface OverlayInfo { id: string; name: string; color: string; group?: Layer['group']; note?: string }
 
 export class Overlays {
-  private objs = new Map<string, THREE.Object3D | 'loading'>(); private v = '';
+  private objs = new Map<string, THREE.Object3D | 'loading'>(); private v = ''; works: Work[] = [];
   constructor(private scene: THREE.Scene, private height: (x: number, z: number) => number) {}
 
   /** Read the list and add its layers. Quiet in a city that has none. */
   async load(): Promise<boolean> {
     if (!hasProduct('overlays')) return false;
     try {
-      const r = await fetch(rooted('/city/o/meta.json'), { priority: 'low' }); if (!r.ok) return false; const m = (await r.json()) as { v: string; overlays: OverlayInfo[] }; this.v = m.v;
+      const r = await fetch(rooted('/city/o/meta.json'), { priority: 'low' }); if (!r.ok) return false; const m = (await r.json()) as { v: string; overlays: OverlayInfo[]; works?: Work[] }; this.v = m.v; this.works = m.works ?? [];
       for (const o of m.overlays) addLayer({ id: 'o:' + o.id, name: o.name, group: o.group ?? 'Under the city', on: false, icon: 'dot', color: /^#[0-9a-f]{6}$/i.test(o.color) ? o.color : '#c9a23f', far: 99, note: o.note, overlay: o.id });
       return m.overlays.length > 0;
     } catch { return false; }

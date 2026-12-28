@@ -10,6 +10,7 @@ import { isPhone } from './engine/device.ts';
 import { U } from './engine/env.ts';
 import { applySky, phenology } from './engine/sky.ts';
 import { Weather } from './engine/weather.ts';
+import { seasonSun } from './engine/preview.ts';
 import { airportLights } from './engine/airport.ts';
 import { Live } from './live/store.ts';
 import { Fleet } from './live/fleet.ts';
@@ -65,9 +66,9 @@ const drawHood = (r: [number, number][] | null) => { hoodLine.visible = !!r; if 
 const future = new Future(en.scene); void future.load().then((any) => { if (any && !future.span && app.wantsFuture()) void future.show(true); if (any) app.futureKnown(); });
 const tours = new Tours(en.scene, (x, z) => en.city.height(x, z)); void tours.load();
 const past = new PastMaps(en.scene, (x, z) => en.city.height(x, z), () => ({ x: en.rig.pose.x, z: en.rig.pose.z, mpp: en.mpp })); void past.load(); setInterval(() => { if (past.current) past.update(); }, 400);
-const overlays = new Overlays(en.scene, (x, z) => en.city.height(x, z)); void overlays.load().then((any) => { if (any) overlays.sync(); });
+const overlays = new Overlays(en.scene, (x, z) => en.city.height(x, z)); void overlays.load().then((any) => { if (any) overlays.sync(); if (overlays.works.length) app.futureKnown(); });
 if (pref('photo', false)) en.city.photo.set(true);
-const app = new App(en, live, fleet, world, clock, { radar, drawHood, plain: (v) => (U.uPlain.value = v ? 1 : 0), photo: (v) => en.city.photo.set(v), overlays: () => overlays.sync(), past, future, tours }); world.onWard = (id) => app.select({ t: 'event', id }); app.learnYears();
+const app = new App(en, live, fleet, world, clock, { radar, drawHood, plain: (v) => (U.uPlain.value = v ? 1 : 0), photo: (v) => en.city.photo.set(v), overlays: () => overlays.sync(), works: () => overlays.works, past, future, tours }); world.onWard = (id) => app.select({ t: 'event', id }); app.learnYears();
 /** A city that names its neighborhoods uses those, framed on the baked coordinates, instead of the one area the tiles recorded. */
 app.hoods = (CITY.neighborhoods ?? []).length ? CITY.neighborhoods!.map(([n, x, y]) => { const half = 420; return { n, x, y, a: 700000, r: [[x - half, y - half], [x + half, y - half], [x + half, y + half], [x - half, y + half], [x - half, y - half]] }; }) : en.city.meta.hoods;
 app.labelsOn = () => labels.on; app.setLabels = (v) => { labels.on = v; try { localStorage.setItem('lb.labels', JSON.stringify(v)); } catch { /* ignore */ } };
@@ -94,15 +95,14 @@ live.start(); void fleet.load().catch(() => {});
 
 // -------------------------------------------------------------- the world follows the data
 const S = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }; const cur = { snow: 0, wet: 0, cloud: 0.3, precip: 0, snowf: 0, vis: 16000 };
-const PREV: Record<string, any> = { snow: { wx: 'snow', snowMmH: 3, precipMmH: 2, cloud: 0.72, visibilityM: 11000, snowDepthM: 0.15, tempC: -3, windMps: 5 }, rain: { wx: 'rain', precipMmH: 5, rainMmH: 5, cloud: 1, visibilityM: 8000, tempC: 11, windMps: 7 }, fog: { wx: 'fog', visibilityM: 700, cloud: 1, tempC: 8, windMps: 1 }, spring: { cloud: 0.25 }, summer: { cloud: 0.2 }, autumn: { cloud: 0.2 } };
 let typical = 0.5; const TRAFFIC = [0.10, 0.06, 0.05, 0.05, 0.08, 0.2, 0.46, 0.78, 0.84, 0.66, 0.58, 0.6, 0.64, 0.64, 0.7, 0.8, 0.9, 0.92, 0.76, 0.58, 0.46, 0.38, 0.28, 0.18];
 const SEASON: Record<string, { leaf: number; autumn: number; spring: number; grass: number }> = { spring: { leaf: 0.7, autumn: 0, spring: 1, grass: 0.9 }, summer: { leaf: 1, autumn: 0, spring: 0, grass: 1 }, autumn: { leaf: 0.95, autumn: 1, spring: 0, grass: 0.8 }, snow: { leaf: 0, autumn: 1, spring: 0, grass: 0.2 } };
 /** the Tour's summer-to-winter blend, 0..1, or null; and the season it set for this frame */
 let seasonK: number | null = null, season0: { leaf: number; autumn: number; spring: number; grass: number } | null = null, summerOn = false;
-/** While the Tour shows summer, the sun is a late-June sun at the same hour: high, with short shadows. */
-const summerSun = (t: number) => { if (!summerOn) return t; const d = new Date(t), y = d.getUTCFullYear(), june = Date.UTC(y, 5, 21) + (t - Date.UTC(y, d.getUTCMonth(), d.getUTCDate())); return june; };
+/** A season preview brings that season's sun at the same hour. The Tour keeps one sun throughout, a late-June one while it shows summer. */
+const previewSun = (t: number) => seasonSun(t, summerOn ? 'summer' : showcase.on ? null : clock.preview);
 let skyT = 0; function sky(dt: number) {
-  const w: any = { ...(clock.weather() ?? {}), ...(clock.preview ? PREV[clock.preview] : {}) }, f: any = clock.env('forecast'), t = summerSun(clock.lightTime()), k = 1 - Math.exp(-dt * 1.2); const ph = phenology(t), recent = (f?.historyDays ?? []).slice(-5).reduce((s: number, d: any) => s + (d.snowMm ?? d.snow ?? 0), 0); const depth = w.snowDepthM ?? 0, snowing = (w.snowMmH ?? 0) > 0 || w.wx === 'snow'; let snow = clock.preview && clock.preview !== 'snow' ? 0 : Math.max(S(0.0, 0.07, depth), snowing && (w.tempC ?? 5) < 1 ? 0.35 : 0, depth > 0 ? Math.min(0.5, recent / 80) : 0); const pr = w.precipMmH ?? 0, wet = snowing ? 0.25 : Math.min(1, pr > 0 ? 0.55 + pr * 0.15 : w.wx === 'rain' || w.wx === 'thunder' ? 0.5 : 0);
+  const w: any = clock.weather() ?? {}, f: any = clock.env('forecast'), t = previewSun(clock.lightTime()), k = 1 - Math.exp(-dt * 1.2); const ph = phenology(t), recent = (f?.historyDays ?? []).slice(-5).reduce((s: number, d: any) => s + (d.snowMm ?? d.snow ?? 0), 0); const depth = w.snowDepthM ?? 0, snowing = (w.snowMmH ?? 0) > 0 || w.wx === 'snow'; let snow = clock.preview && clock.preview !== 'snow' ? 0 : Math.max(S(0.0, 0.07, depth), snowing && (w.tempC ?? 5) < 1 ? 0.35 : 0, depth > 0 ? Math.min(0.5, recent / 80) : 0); const pr = w.precipMmH ?? 0, wet = snowing ? 0.25 : Math.min(1, pr > 0 ? 0.55 + pr * 0.15 : w.wx === 'rain' || w.wx === 'thunder' ? 0.5 : 0);
   if (seasonK != null) { const a = SEASON[CITY.showcase?.preview ?? 'summer'] ?? SEASON.summer, b = SEASON.snow, q = seasonK; snow = S(0.45, 1, q) * 0.9; season0 = { leaf: a.leaf + (b.leaf - a.leaf) * S(0, 0.7, q), autumn: a.autumn + (b.autumn - a.autumn) * S(0, 0.35, q), spring: 0, grass: a.grass + (b.grass - a.grass) * S(0.2, 0.9, q) }; }
   cur.snow += (snow - cur.snow) * k; cur.wet += (wet - cur.wet) * (wet > cur.wet ? k : k * 0.15); cur.cloud += ((w.cloud ?? 0.3) - cur.cloud) * k; cur.vis += ((w.visibilityM ?? 16000) - cur.vis) * k; const season = season0 ?? (clock.preview ? SEASON[clock.preview] ?? ph : ph); season0 = null;
   const s = applySky(t, { ...w, cloud: cur.cloud, visibilityM: cur.vis }, { ...season, snow: cur.snow, wet: cur.wet }); en.night = s.night; en.soft = 1 - S(-1, 9, s.alt); en.exposure = 1.16 + 0.55 * (1 - S(2, 30, s.alt)) + 0.2 * S(0, -10, s.alt) + 0.3 * S(-6, 1, s.alt) * (1 - S(6, 18, s.alt)); U.uHour.value = hourIn(t); weather.rain = snowing ? 0 : Math.min(1, pr > 0 ? 0.25 + pr * 0.11 : w.wx === 'rain' || w.wx === 'thunder' ? 0.22 : 0); weather.snow = snowing ? Math.min(1, 0.25 + (w.snowMmH ?? 0.5) * 0.2) : 0; const lt: any = clock.env('lightning'); weather.lightning = clock.preview ? 0 : w.wx === 'thunder' || lt?.active ? 1 : 0; const tide: any = clock.env('tide'); U.uTide.value += ((tide?.levelMsl ?? 0) - U.uTide.value) * k; const sea: any = clock.env('sea'); if (sea?.waveM != null && !clock.preview) U.uWave.value = Math.min(1, U.uWave.value * 0.5 + sea.waveM * 0.2);
@@ -137,7 +137,7 @@ canvas.addEventListener('click', (e) => {
   const t = fleet.pick(x, y, en.rig.cam, canvas.clientWidth, canvas.clientHeight);
   if (t) { app.select({ t: 'entity', id: t.e.id }); return; }
   const f = ray ? future.pick(ray) : null;
-  if (f && (!b || f.dist <= ray!.origin.distanceTo(b.point))) { app.select({ t: 'building', name: f.m.n, x: (f.m.b[0] + f.m.b[2]) / 2, z: (f.m.b[1] + f.m.b[3]) / 2, top: f.m.b[5], base: f.m.b[4], kick: FUTURE_STATE[f.m.s] + (f.m.y ? ` · about ${f.m.y} (estimated)` : ''), prov: future.span ? `A plain block, not the design${f.m.h || f.m.f ? `; ${[f.m.h && 'height', f.m.f && 'footprint'].filter(Boolean).join(' and ')} estimated` : ''}. Project: ${future.credit}` : future.credit ? `Form: ${future.credit}` : undefined, rec: { d: f.m.p } }); return; }
+  if (f && (!b || f.dist <= ray!.origin.distanceTo(b.point))) { app.select({ t: 'building', name: f.m.n, x: (f.m.b[0] + f.m.b[2]) / 2, z: (f.m.b[1] + f.m.b[3]) / 2, top: f.m.b[5], base: f.m.b[4], kick: FUTURE_STATE[f.m.s] + (f.m.y ? ` · about ${f.m.y} (estimated)` : ''), prov: f.m.note ? `${f.m.note} Project: ${future.credit}` : future.span ? `A plain block, not the design${f.m.h || f.m.f ? `; ${[f.m.h && 'height', f.m.f && 'footprint'].filter(Boolean).join(' and ')} estimated` : ''}. Project: ${future.credit}` : future.credit ? `Form: ${future.credit}` : undefined, rec: { d: f.m.p } }); return; }
   const routed = routeLandmarkPick(b, g, models, genericName);
   if (routed) {
     const terrain = en.city.height(routed.x, routed.z), base = landmarkGround(routed.meshBase, routed.hit, terrain);

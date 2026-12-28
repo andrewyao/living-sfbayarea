@@ -1,0 +1,60 @@
+{
+ "type": "FeatureCollection",
+ "properties": {
+  "id": "islais-creek-bridge",
+  "source": "https://sfpublicworks.org/node/35198",
+  "revision": "SF Public Works project page",
+  "note": "The existing Third Street bridge over Islais Creek, which the project replaces."
+ },
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "structure",
+    "precision": "approximate",
+    "geometrySource": "OpenStreetMap, traced"
+   },
+   "geometry": {
+    "type": "MultiLineString",
+    "coordinates": [
+     [
+      [
+       -122.3874458,
+       37.7476745
+      ],
+      [
+       -122.387434,
+       37.7475179
+      ],
+      [
+       -122.3874078,
+       37.7472339
+      ],
+      [
+       -122.3873913,
+       37.7470718
+      ]
+     ],
+     [
+      [
+       -122.387211,
+       37.747083
+      ],
+      [
+       -122.3872279,
+       37.7472443
+      ],
+      [
+       -122.387256,
+       37.7475296
+      ],
+      [
+       -122.3872695,
+       37.7476853
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}

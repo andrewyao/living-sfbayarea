@@ -151,3 +151,5 @@ The Bay Area's time panel has a slider for the years ahead, from San Francisco's
 - **Left out:** work on existing buildings, approvals untouched for 20 years, and work whose description says it ended. Several records on one lot, or at one address, count once.
 - **Master plans** (Candlestick, Treasure Island, Parkmerced and 16 more) are listed with their homes and not drawn, except for phases that have their own lot.
 - **Not done:** hiding the buildings a project will replace, shadows, and the other Bay Area cities.
+- **One script draws the buildings** (`future.py`). Research on single projects (`planned/projects.json`, by barrybecker4) replaces what it reads from the pipeline: height, lots, source link and, for 469 Stevenson Street, the shape from the plans. It is used before a person has checked it, because the alternative is a script's guess, and the card says it is unchecked.
+- **Planned transit and street works** (`planned/works.json`, by barrybecker4) are overlays with a list under the slider. Unlike the buildings they have no other source, so an unchecked one is baked only for a preview.

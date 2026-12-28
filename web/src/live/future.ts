@@ -10,7 +10,7 @@ import type { BuildingRecord } from './records.ts';
  * layout). They are drawn plain, lit like everything else, with floor lines, so they read as proposals and not as built.
  * A city may also give each model the year it might stand, always an estimate: then a slider brings them in year by year.
  */
-export interface FutureModel { /** name */ n: string; /** 0 approved, 1 under construction, 2 proposed */ s: number; /** estimated year it stands */ y?: number; /** its height is an estimate */ h?: 1; /** its outline is an estimate */ f?: 1; /** its run in the mesh's indices: first, count */ i?: [number, number]; /** box: x0, z0, x1, z1, base, top */ b: [number, number, number, number, number, number]; /** development project, as on a building's record */ p: NonNullable<BuildingRecord['d']> }
+export interface FutureModel { /** name */ n: string; /** 0 approved, 1 under construction, 2 proposed */ s: number; /** estimated year it stands */ y?: number; /** its height is an estimate */ h?: 1; /** its outline is an estimate */ f?: 1; /** its run in the mesh's indices: first, count */ i?: [number, number]; /** box: x0, z0, x1, z1, base, top */ b: [number, number, number, number, number, number]; /** development project, as on a building's record */ p: NonNullable<BuildingRecord['d']>; /** how the shape and height are known, from a person's research */ note?: string }
 /** A plan of many buildings that are not drawn: its homes to come, and where it is. */
 export interface FuturePlan { n: string; homes: number; x: number; z: number }
 interface Meta { v: string; credit?: string; /** the year the records describe */ from?: number; models: FutureModel[]; plans?: FuturePlan[] }

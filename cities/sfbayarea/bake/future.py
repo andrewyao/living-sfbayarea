@@ -5,15 +5,18 @@ be baked already: blocks stand on its height.bin.gz. Delete <G>/future to read a
 
 The mesh is Boston's "LBF2" (see cities/boston/bake/future.py), its last value a model's state: 0 approved, 1 under
 construction, 2 proposed. meta.json adds the estimated year of each model (y), 1 where its height (h) or its outline (f) is an estimate too,
-and the master plans that have homes to come but no buildings to draw (plans)."""
-import gzip, hashlib, json, os, re, struct, sys, time
+the
+master plans that have homes to come but no buildings to draw (plans), and a note where a person has researched the
+project (research.py): its height, lots, source and plans then replace what the pipeline says."""
+import gzip, hashlib, json, os, re, sys, time
 from collections import Counter
 from pathlib import Path
-import mapbox_earcut as earcut, numpy as np, requests, shapely, shapely.affinity
+import numpy as np, requests, shapely, shapely.affinity
 from shapely.geometry import shape
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parents[3] / 'tools' / 'bake')]
-import pipeline as pl
+import pipeline as pl, research
 from codec import height_grid
+from future_mesh import build
 from geo import CITY_ID, fwd, to_local
 
 if CITY_ID != 'sfbayarea': sys.exit('set CITY=sfbayarea')
@@ -39,15 +42,23 @@ quarter = re.search(r'end of (20\d\d) (Q[1-4])', about.get('description', ''))
 if not quarter: sys.exit('the pipeline no longer says which quarter it is')
 snapshot = int(quarter[1]); picked = pl.sort(rows, snapshot)
 
-want = sorted({r['blklot'] for r in picked.buildings if r.get('blklot')}); LOTS = {}
+RESEARCH = research.by_lot()
+want = sorted({b for r in picked.buildings if (k := r.get('blklot')) for b in [k, *RESEARCH.get(k, {'parcels': []})['parcels']]}); LOTS = {}
 key = hashlib.sha256(','.join(want).encode()).hexdigest()[:8]
 for i in range(0, len(want), 80):
     for t in get(f'lots-{key}-{i}', 'resource/acdm-wktn.json', select='blklot,active,shape', limit=5000, where='blklot in(' + ','.join(f"'{x}'" for x in want[i:i + 80]) + ')'):
         if t.get('shape') and (t['blklot'] not in LOTS or t.get('active')): LOTS[t['blklot']] = to_local(shape(t['shape'])).buffer(0)
 
+for q in RESEARCH.values():                                        # a site whose lots are all known is all of them
+    got = [LOTS[b] for b in q['parcels'] if b in LOTS]
+    if len(q['parcels']) > 1 and len(got) == len(q['parcels']): LOTS.update(dict.fromkeys(q['parcels'], shapely.union_all([g.buffer(.05) for g in got]).buffer(-.05)))
+
+
 def needs(r, lot):
     """(height, whether it is estimated, floor area on the ground in square metres)"""
-    h, guess = pl.tall(r, lot.area); return h, guess, max(pl.built_sqft(r) * pl.SQFT / max(1, round(h / pl.STOREY)), 80)
+    h, guess = pl.tall(r, lot.area); q = RESEARCH.get(r['blklot']); known = research.height(q) if q else None
+    if known: h, guess = known, False
+    return h, guess, max(pl.built_sqft(r) * pl.SQFT / max(1, round(h / pl.STOREY)), 80)
 
 
 # the whole block, streets left out, for the projects whose lot is too small for them
@@ -83,33 +94,25 @@ def footprint(lot, want_m2, block):
     return shapely.geometry.polygon.orient(p.simplify(.3))
 
 
-def extrude(p, low, top):
-    rings = [np.asarray(r.coords)[:-1, :2] for r in (p.exterior, *p.interiors)]; V, I, n = [], [], 0
-    for r in rings:
-        k = len(r); a = np.arange(k); j = (a + 1) % k; V += [np.column_stack([r, np.full(k, low)]), np.column_stack([r, np.full(k, top)])]
-        I.append(np.column_stack([n + a, n + j, n + k + a, n + j, n + k + j, n + k + a])); n += 2 * k
-    v = np.concatenate(rings); V.append(np.column_stack([v, np.full(len(v), top)]))
-    I.append(earcut.triangulate_float64(v, np.cumsum([len(r) for r in rings]).astype('u4')).reshape(-1, 3) + n)
-    return np.concatenate(V), np.concatenate([x.reshape(-1) for x in I])
-
-
-P, I, ST, models, nv, ni, count = [], [], [], [], 0, 0, Counter(picked.skipped)
+shapes, extra, count = [], [], Counter(picked.skipped)
 for r in picked.buildings:
-    lot = LOTS.get(r.get('blklot'))
+    lot = LOTS.get(r.get('blklot')); q = RESEARCH.get(r.get('blklot'))
     if lot is None or lot.is_empty: count['no lot'] += 1; continue
-    h, guess, want_m2 = needs(r, lot); spread = want_m2 > lot.area * SPREAD; p = footprint(lot, want_m2, BLOCKS.get(r['blklot'][:4])); g = ground(np.asarray(p.exterior.coords)[:, :2]); base, top = float(g.min()), float(g.mean()) + h
-    v, f = extrude(p, base - 2, top); st = pl.state(r); x0, n0, x1, n1 = p.bounds; stage = pl.stage(r); ok = r.get('approved_date_planning')
-    models.append({'n': pl.name(r), 's': st, 'y': pl.estimate_year(stage, pl.homes(r), r.get('current_status_date'), snapshot), **({'h': 1} if guess else {}), **({'f': 1} if spread else {}),
-                   'b': [round(t, 1) for t in (x0, -n1, x1, -n0, base, top)], 'i': [ni, len(f)],
-                   'p': [pl.name(r), pl.STAGES[stage][0], None, pl.homes(r) or None, None if pl.homes(r) else int(max(pl.num(r, 'non_residential_total_gsf'), pl.num(r, 'non_residential_net_gsf'))) or None, int(ok[:4]) if ok else None]})
-    P.append(np.column_stack([v[:, 0], v[:, 2], -v[:, 1]]).astype('<f4')); I.append((f + nv).astype('<u4')); ST.append(np.full(len(v), st, '<f4')); nv += len(v); ni += len(f)
-    count['spread over its block'] += spread; count['height estimated' if guess else 'height stated'] += 1
+    h, guess, want_m2 = needs(r, lot); drawn = research.tiers(q) if q else None; spread = not drawn and want_m2 > lot.area * SPREAD
+    p = largest(to_local(drawn[0][0])) if drawn else footprint(lot, want_m2, BLOCKS.get(r['blklot'][:4])); g = ground(np.asarray(p.exterior.coords)[:, :2]); base, rise = float(g.min()), float(g.mean() - g.min())
+    tiers = [(to_local(o), a + rise, b + rise) for o, a, b in drawn] if drawn else [(p, 0, rise + h)]
+    tiers[0] = (tiers[0][0], -2, tiers[0][2])                       # into the ground, so that no slope shows under it
+    st = pl.state(r); stage = pl.stage(r); ok = r.get('approved_date_planning')
+    shapes.append({'name': pl.name(r), 'status': st, 'ground': base, 'tiers': tiers, 'note': research.note(q, guess, spread) if q else None,
+                   'record': [pl.name(r), pl.STAGES[stage][0], research.link(q) if q else None, pl.homes(r) or None, None if pl.homes(r) else int(max(pl.num(r, 'non_residential_total_gsf'), pl.num(r, 'non_residential_net_gsf'))) or None, int(ok[:4]) if ok else None]})
+    extra.append((base, {'y': pl.estimate_year(stage, pl.homes(r), r.get('current_status_date'), snapshot), **({'h': 1} if guess else {}), **({'f': 1} if spread else {})}))
+    count['spread over its block'] += spread; count['height estimated' if guess else 'height stated'] += 1; count['researched'] += bool(q); count['drawn from plans'] += bool(drawn)
 
 plans = []
 for q in picked.plans: x, n = fwd(q['lon'], q['lat']); plans.append({'n': q['n'], 'homes': q['homes'], 'x': round(float(x)), 'z': round(-float(n))})
-P, I, ST = np.concatenate(P), np.concatenate(I), np.concatenate(ST)
-body = gzip.compress(struct.pack('<4sII', b'LBF2', len(P), len(I)) + P.tobytes() + I.tobytes() + ST.tobytes(), 9, mtime=0); open(f'{OUT}/future/mesh.bin.gz', 'wb').write(body)
+body, models = build(shapes); open(f'{OUT}/future/mesh.bin.gz', 'wb').write(body)
+for m, (base, more) in zip(models, extra): m['b'][4] = round(base, 1); m.update(more)
 meta = {'v': hashlib.sha256(body).hexdigest()[:10], 'built': time.strftime('%Y-%m-%d'), 'credit': f'San Francisco Planning, Development Pipeline, {quarter[1]} {quarter[2]}', 'from': snapshot, 'models': models, 'plans': plans}
 json.dump(meta, open(f'{OUT}/future/meta.json', 'w', encoding='utf8'), separators=(',', ':'), ensure_ascii=False)
 print(len(models), 'buildings,', sum(m['p'][3] or 0 for m in models), 'homes |', len(LOTS), 'of', len(want), 'lots |', len(plans), 'plans,', sum(q['homes'] for q in plans), 'homes |', dict(count))
-print('years', sorted(Counter(m['y'] for m in models).items()), '| states', sorted(Counter(m['s'] for m in models).items()), '|', len(P), 'vertices |', len(body) >> 10, 'kB | version', meta['v'])
+print('years', sorted(Counter(m['y'] for m in models).items()), '| states', sorted(Counter(m['s'] for m in models).items()), '|', len(body) >> 10, 'kB | version', meta['v'])

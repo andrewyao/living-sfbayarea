@@ -4,6 +4,7 @@ import type { Live } from '../live/store.ts';
 import type { Fleet } from '../live/fleet.ts';
 import type { World } from '../live/world.ts';
 import { hourIn } from './dom.ts';
+import { withPreview } from '../engine/preview.ts';
 
 type Frame = { t: number; rows: [string, string, number, number, number, number, number, string, string][] };
 /** One notion of "now": live, a lighting preview, or playback of recorded frames. */
@@ -13,7 +14,7 @@ export class Clock {
   fire() { this.onChange.forEach((f) => f()); }
   now() { return this.isLive ? this.live.now() : this.pt; }
   env<T = any>(k: string): T | undefined { return this.isLive ? this.live.get(k) : (this.pastEnv.get(k) ?? undefined); }
-  weather(): any { return this.env('weather'); }
+  weather(): any { return withPreview(this.env('weather'), this.preview); }
   lightTime() { const n = this.now(); return this.lightOffset == null ? n : n + (this.lightOffset - hourIn(n)) * 3600e3; }
   lightHour() { return this.lightOffset ?? hourIn(this.now()); }
   setLight(h: number | null) { this.lightOffset = h; this.fire(); }
