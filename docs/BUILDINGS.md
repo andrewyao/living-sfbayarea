@@ -39,7 +39,14 @@ A tile holds at most 5,200 trees, so dense forest is thinned. In San Francisco, 
 
 A treetop over 18 m tall within 6 m of a building at least 12 m tall and near its height is dropped, because tower edges split laser pulses as leaves do. Downtown San Francisco is kept clear of trees (`noTrees` in `city.json`).
 
-Pointed and flat-topped conifers are drawn as firs: boughs in a spiral up a trunk, each carrying crossed sprays of needles, after the Christmas tree in lightandxmas. From about 550 m they become three ragged tiers. Of the unnamed trees over 12 m, one in seven is taken for a conifer (`splitFirs` in `web/src/engine/trees.ts`).
+The place, height and (in San Francisco) kind of a tree are measured. Its shape is drawn, in `web/src/engine/trees.ts`:
+
+- **Leafy trees** are seven clumps of leaf sprays over a dark core, wider, rounder or narrower by kind.
+- **Bare trees** are forked limbs that end in twigs. A tree that drops its leaves changes shape when the season passes the halfway point.
+- **Palms** are a slim trunk under arching fronds.
+- **Conifers**, pointed and flat-topped, are boughs in a spiral up a trunk, each carrying crossed sprays of needles, after the Christmas tree in lightandxmas. Of the unnamed trees over 12 m, one in seven is taken for a conifer.
+
+Each shape has a full, a lighter and a far version. `splitTrees` sorts a tile's trees by shape.
 
 Elsewhere species are not known, so three trees in four, picked at random, keep their leaves all year (`look.evergreen` in `city.json`). That is the evergreen share of San Francisco's street trees in the [2004 USDA analysis](https://research.fs.usda.gov/treesearch/45986). [Hayward's city trees](https://www.hayward-ca.gov/sites/default/files/Urban%20Forest%20Resource%20Analysis.pdf) are nearer half.
 
