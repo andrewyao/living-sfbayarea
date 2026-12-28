@@ -38,5 +38,16 @@ class Trees(unittest.TestCase):
 
     def test_no_survey_leaves_it_to_the_map(self): self.assertIsNone(trees.canopy(roofs.Survey('/nowhere'), None, 0, 0))
 
+    def test_a_tower_edge_is_no_tree_but_a_tall_tree_by_a_house_is(self):
+        h, leafy, _ = tile([(200, 300, 5, 50, True), (600, 700, 5, 30, True)], [(200, 300, 7), (600, 700, 7)]); b = np.zeros((1000, 1000), bool); b[690:710, 180:198] = b[290:310, 580:598] = True
+        h = h.copy(); h[690:710, 180:198] = 60; h[290:310, 580:598] = 8; leafy = leafy & ~b
+        t = trees.tops(h, leafy, b, 99, trees.walls(h, b)); self.assertEqual(len(t), 1); self.assertAlmostEqual(t[0, 0], 600, delta=2)
+
+    def test_a_listed_tree_names_the_closest_one_and_only_one(self):
+        l = trees.Listed([[10, 10], [50, 50]], [1, 5]); self.assertEqual(l.name(np.array([[13, 10], [11, 10], [50, 53], [90, 90]])).tolist(), [0, 1, 5, 0])
+
+    def test_kinds_by_name(self):
+        self.assertEqual([trees.kind(n) for n in ('Platanus x hispanica :: Sycamore, London Plane', "Ficus microcarpa nitida 'Green Gem' :: Fig", 'Quercus agrifolia :: Coast Live Oak', 'Quercus rubra :: Red Oak', 'Washingtonia robusta :: Fan Palm', 'Tree(s) ::', '')], [1, 2, 2, 1, 7, 0, 0])
+
 
 if __name__ == '__main__': unittest.main()

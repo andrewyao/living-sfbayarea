@@ -574,6 +574,9 @@ CANOPY_DENSITY = {'wood': 18.0, 'park': 28.0, 'reserve': 34.0, 'golf': 48.0, 'sc
 for _c, _d in (BAKE.get('canopy') or {}).items():
     if _c not in MAT or not (4 <= float(_d) <= 200): raise SystemExit(f'bake.json "canopy.{_c}": a ground class and 4 to 200 metres')
     CANOPY_DENSITY[_c] = float(_d)
+_list = os.path.join(GEO, 'misc', 'street_trees.csv')
+LISTED = trees.Listed.read(_list, lambda lon, lat: ((lon - LON0) * M_LON, (lat - LAT0) * M_LAT)) if BAKE.get('streetTrees') and os.path.exists(_list) else None
+if LISTED: log('street trees listed', len(LISTED.at))
 TREE_CAP = int(BAKE.get('treeCap', 3200))
 
 def osm_facts(g):
@@ -781,7 +784,9 @@ def building_tile(tx, ty):
         res = 1 if seen else 2; T2 = Affine(res, 0, x0, 0, -res, n0 + TILE); size = TILE // res, TILE // res
         km = rasterize([(g, 1) for g in kill if not g.is_empty], out_shape=size, transform=T2, dtype='u1').astype(bool) if kill else np.zeros(size, bool)
         km = ndimage.binary_dilation(km, iterations=1)
-        peaks = trees.tops(seen[0], seen[1], km, LIDAR_CAP) if seen else canopy_peaks(Hw[10:510, 10:510], km, LIDAR_CAP)
+        built = [g for g in bld_geoms if not g.is_empty]
+        beside = trees.walls(seen[0], rasterize([(g, 1) for g in built], out_shape=size, transform=T2, dtype='u1').astype(bool)) if seen and built else None
+        peaks = trees.tops(seen[0], seen[1], km, LIDAR_CAP, beside) if seen else canopy_peaks(Hw[10:510, 10:510], km, LIDAR_CAP)
         peaks = without_near(peaks, np.array(pts_list, 'f4').reshape(-1, 3))
         pts_list += [tuple(map(float, p)) for p in peaks]
     canopy_hits = [] if lidar_tile else [k for k in ar_tree.query(bx, predicate='intersects') if AREAS[k][1] in CANOPY_DENSITY]
@@ -829,6 +834,7 @@ def building_tile(tx, ty):
         tr[:, 1] = np.clip(np.round(z * Q), -32767, 32767)
         tr[:, 2] = np.clip(np.round(-(pts[:, 1] - 500) * Q), -32767, 32767)
         tr[:, 3] = np.clip(np.round(pts[:, 2] * 10), 20, 750 if seen else 350)
+        if LISTED: tr[:, 3] += (1024 * LISTED.name(pts[:, :2] + [x0, n0])).astype('i2')       # the kind of tree rides above its height
         tr = tr[np.random.default_rng((tx + 100) * 1000 + ty + 100).permutation(len(tr))]
     li = LIGHTS.get((tx, ty)); la = np.zeros((0, 4), 'i2')
     if li is not None and len(li):

@@ -16,6 +16,7 @@ cfg() { "$PY" -c "import json,sys; v=json.load(open('$C/bake.json')).get(sys.arg
 get() { [ -s "$2" ] || { echo "downloading $1"; curl -fSL --retry 3 -o "$2.part" "$1" && mv "$2.part" "$2"; }; }
 OSM=$(cfg osm); [ -n "$OSM" ] || { echo "$C/bake.json needs \"osm\": the address of an .osm.pbf extract that covers the place (download.geofabrik.de lists them)"; exit 1; }
 get "$OSM" "$G/osm/region.osm.pbf"
+T=$(cfg streetTrees); [ -z "$T" ] || get "$T" "$G/misc/street_trees.csv"
 i=0; cfg gtfs | while read -r u; do [ -n "$u" ] || continue; get "$u" "$G/misc/gtfs_$i.zip" || echo "could not fetch $u; its lines will be missing"; i=$((i + 1)); done
 [ -s "$G/overture/water.parquet" ] || "$PY" $B/fetch_overture.py "$G/overture"
 [ -s "$G/osm/layers.pkl" ] || "$PY" $B/osm_extract.py "$G/osm/region.osm.pbf" "$G/osm/layers.pkl"

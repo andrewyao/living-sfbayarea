@@ -83,6 +83,7 @@ Publishing needs access to the site's Cloudflare account.
 
 - **Map:** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL) and [Overture Maps Foundation](https://overturemaps.org/)
 - **Building heights, roof shapes and trees:** [USGS 3DEP LiDAR](https://www.usgs.gov/3d-elevation-program), surveys from 2018 to 2023 (public domain)
+- **Street tree species in San Francisco:** [Street Tree Inventory](https://data.sf.gov/d/tkzw-k3nq), San Francisco Public Works (public domain, PDDL)
 - **Roof colors:** [USDA NAIP](https://planetarycomputer.microsoft.com/dataset/naip) aerial photographs, 2024 (public domain)
 - **Neighborhoods:** [DataSF](https://data.sf.gov/) and US Census Bureau
 - **BART lines and arrival predictions:** [BART](https://www.bart.gov/schedules/developers)

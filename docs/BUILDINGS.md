@@ -35,7 +35,11 @@ Checked on 3,164 boxes in six downtown San Francisco tiles: the median error in 
 
 A cell is canopy when its laser pulses came back as several echoes and the photograph's near-infrared shows plants there. Each treetop becomes one tree. The Santa Clara survey labels its plants, so the method was tested there with the labels hidden: it found 96% of the canopy cells.
 
-A tile holds at most 5,200 trees, so dense forest is thinned. Species are not known, so three trees in four, picked at random, keep their leaves all year (`look.evergreen` in `city.json`). That is the evergreen share of San Francisco's street trees in the [2004 USDA analysis](https://research.fs.usda.gov/treesearch/45986). [Hayward's city trees](https://www.hayward-ca.gov/sites/default/files/Urban%20Forest%20Resource%20Analysis.pdf) are nearer half.
+A tile holds at most 5,200 trees, so dense forest is thinned. In San Francisco, a treetop within 5 m of a tree on the city's [street tree list](https://data.sf.gov/d/tkzw-k3nq) is drawn as that kind: broad and bare in winter (London plane), round, upright, small and flowering, pointed, flat-topped, or a palm. That names 66,410 trees. The list never adds a tree or moves one.
+
+A treetop over 18 m tall within 6 m of a building at least 12 m tall and near its height is dropped, because tower edges split laser pulses as leaves do. Downtown San Francisco is kept clear of trees (`noTrees` in `city.json`).
+
+Elsewhere species are not known, so three trees in four, picked at random, keep their leaves all year (`look.evergreen` in `city.json`). That is the evergreen share of San Francisco's street trees in the [2004 USDA analysis](https://research.fs.usda.gov/treesearch/45986). [Hayward's city trees](https://www.hayward-ca.gov/sites/default/files/Urban%20Forest%20Resource%20Analysis.pdf) are nearer half.
 
 ## What is not measured
 
