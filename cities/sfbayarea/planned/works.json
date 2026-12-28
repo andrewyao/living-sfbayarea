@@ -19,7 +19,7 @@
     },
     {
       "id": "transbay-howard", "name": "Transbay Howard Street, 4th Street to The Embarcadero", "kind": "street", "state": "construction",
-      "summary": "Makes the earlier quick-build changes permanent: a two-way protected bikeway on the south side, wider corners, new signals, trees and lighting. The transit boarding islands came with the earlier work and are not new stops.",
+      "summary": "Makes the earlier quick-build changes permanent: a two-way protected bikeway on the south side, wider sidewalks, new signals, trees and lighting. The transit boarding islands came with the earlier work and are not new stops.",
       "routes": [],
       "timing": "Construction began in February 2026 and is expected to continue through late 2028.", "opens": null,
       "link": "https://www.sfmta.com/projects/transbay-howard-streetscape-improvement-project", "statusLink": "https://www.sfmta.com/projects/transbay-howard-streetscape-improvement-project",
@@ -29,8 +29,8 @@
       "id": "howard-4th-11th", "name": "Howard Street, 4th to 11th Street", "kind": "street", "state": "planned",
       "summary": "Removes a westbound traffic lane for a two-way protected bikeway, with corner bulb-outs, raised crossings at alleys, new signals and pedestrian lighting.",
       "routes": [],
-      "timing": "Design nearly complete in October 2025. Construction expected to start in late 2026; completion predicted for 2029.", "opens": null,
-      "link": "https://www.sfmta.com/howard-streetscape-project", "statusLink": "https://www.sfmta.com/howard-streetscape-project",
+      "timing": "Design complete; a contractor is being chosen. Construction expected to finish in 2029.", "opens": null,
+      "link": "https://www.sfmta.com/howard-streetscape-project", "statusLink": "https://www.sfmta.com/projects/folsom-howard-streetscape-project",
       "geometry": "geometry/howard-4th-11th.geojson", "checked": null
     },
     {
@@ -43,9 +43,9 @@
     },
     {
       "id": "bay-skyway-ybi", "name": "Bay Skyway on Yerba Buena Island", "kind": "street", "state": "construction",
-      "summary": "A walking and cycling path on Yerba Buena Island, part of a planned path across the Bay Bridge's west span.",
+      "summary": "An interim walking and cycling path on Yerba Buena Island, which a planned path across the Bay Bridge's west span would join.",
       "routes": [],
-      "timing": "Under construction; expected in 2028.", "opens": null,
+      "timing": "Under construction; expected in 2028, except for a loop ramp that has no funding yet.", "opens": null,
       "link": "https://mtc.ca.gov/planning/transportation/bicycle-pedestrian-micromobility/bay-skyway", "statusLink": null,
       "geometry": null, "checked": null
     },
@@ -67,7 +67,7 @@
     },
     {
       "id": "central-subway-north-beach", "name": "Central Subway to North Beach", "kind": "extension", "state": "study",
-      "summary": "A study of extending the T Third subway north from Chinatown to North Beach and beyond.",
+      "summary": "A study of extending the T Third subway north from Chinatown to North Beach.",
       "routes": ["T"],
       "timing": "The study is due to end in May 2028.", "opens": null,
       "link": "https://www.sfcta.org/sites/default/files/2026-06/SFCTA_Board_Item9_CentralSubwayNorthBeachExtensionStudyMEMO_2026-06-23.pdf", "statusLink": null,
