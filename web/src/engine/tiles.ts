@@ -106,7 +106,7 @@ export class City {
     this.masked(o, t, 'gmask'); o.position.set(t.cx, 0, t.cz); o.scale.setScalar(SC); o.matrixAutoUpdate = false; o.updateMatrix(); this.group.add(o); o.updateMatrixWorld(true); this.stands.set(t, o); return o;
   }
   private masked(o: THREE.Mesh, t: Tile, which: 'gmask' | 'bmask') { o.onBeforeRender = (_r, _s, _c, _g, mat: any) => { if (!mat.uniforms?.uMaskLo) return; mat.uniforms.uMaskLo.value = (t as any)[which] ?? 0; if (mat.uniforms.uPhoto) this.photo.bind(mat.uniforms, t.cx, t.cz); mat.uniformsNeedUpdate = true; }; }
-  /** Near ground takes its photograph as it is drawn: every tile shares one material. */
+  /** Near ground and buildings take their photograph as they are drawn: every tile shares one material. */
   private pictured(o: THREE.Mesh, t: Tile) { o.onBeforeRender = (_r, _s, _c, _g, mat: any) => { if (!mat.uniforms?.uPhoto) return; this.photo.bind(mat.uniforms, t.cx, t.cz); mat.uniformsNeedUpdate = true; }; return o; }
   /** Scene objects for a loaded tile, hidden until chosen. */
   private build(t: Tile, d: Decoded) {
@@ -135,7 +135,7 @@ export class City {
         repairLandmarkTile(head, s, t.tx, t.ty, (e, n) => this.height(e, -n));
         suppressLandmarkOverlaps(head, s, t.tx, t.ty);
       }
-      const o = new THREE.Mesh(geom(s.p, s.a, s.i, R + 200, s.c), this.mats.bld); add(o, 7, true); if (t.kind === 'b') { t.info = s.info.slice(); t.names = head.names; } (t as any).bmesh = o; (t as any).dated = false; if (this.yearOn) void this.dated(t);
+      const o = this.pictured(new THREE.Mesh(geom(s.p, s.a, s.i, R + 200, s.c), this.mats.bld), t); add(o, 7, true); if (t.kind === 'b') { t.info = s.info.slice(); t.names = head.names; } (t as any).bmesh = o; (t as any).dated = false; if (this.yearOn) void this.dated(t);
     } else if (t.kind === 'l') { const o = new THREE.Mesh(geom(s.p, s.a, s.i, R, s.c), this.mats.bldFar); masked(o, 'bmask'); add(o, 7, true); o.userData.depth = this.farDepth; (t as any).bmesh = o; (t as any).dated = false; if (this.yearOn) void this.dated(t); }
     else if (t.kind === 't') {
       if (s.t) {

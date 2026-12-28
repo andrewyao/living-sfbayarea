@@ -9,6 +9,12 @@ type Kind = keyof typeof SIDE | 'all';
 const KEEP = { near: 10, far: 8, all: 1 }, REACH = { near: 8000, far: 40000 };
 interface Square { kind: Kind; key: string; x: number; z: number; size: number; tex: THREE.Texture | null; busy: boolean; since: number; used: number; retry: number }
 
+export const photoUniforms = () => ({ uPhoto: { value: null }, uPhotoBox: { value: new THREE.Vector3() }, uPhotoOn: { value: 0 } });
+/** The photograph's colour at a point, and how much of it to use. Its own shadows are lifted and lose their blue, since the sun here casts them again. */
+export const PHOTO_FRAG = /* glsl */ `uniform sampler2D uPhoto; uniform vec3 uPhotoBox; uniform float uPhotoOn;
+vec4 photoAt(vec2 xz){ vec4 ph=texture(uPhoto,(xz-uPhotoBox.xy)*uPhotoBox.z); float lm=dot(ph.rgb,vec3(.3,.59,.11)), dk=1.-smoothstep(0.,.14,lm); vec3 c=ph.rgb; c.b=min(c.b,mix(1.,max(c.g,c.r)*.85,min(1.,dk*2.5)));
+  c=mix(c,lm*vec3(1.,1.02,.82),dk*.5); return vec4(c*(1.+1.4*dk)+.012*dk*vec3(1.,1.,.8),uPhotoOn*step(.5,ph.a)); }`;
+
 /** The square of side `km` holding a point of the map: its name, and its north-west corner. x is east and z is south, in metres. */
 export function squareAt(x: number, z: number, km: number) {
   const s = km * 1000, i = Math.floor(x / s), j = Math.floor(-z / s);
@@ -63,7 +69,7 @@ export class Photo {
     } catch { s.retry = performance.now() + 5000; } finally { s.busy = false; }
   }
 
-  /** Point a ground material at the best image loaded for a tile centred on (cx, cz), fading the first one in. */
+  /** Point a ground or building material at the best image loaded for a tile centred on (cx, cz), fading the first one in. */
   bind(u: Record<string, THREE.IUniform>, cx: number, cz: number) {
     const at = (name: string) => { const s = this.on ? this.squares.get(name) : undefined; return s?.tex ? s : null; };
     const near = at('near' + squareAt(cx, cz, 4).key), far = at('far' + squareAt(cx, cz, 16).key), all = at('all'), s = near ?? far ?? all; if (!s) { u.uPhotoOn.value = 0; u.uPhoto.value = null; return; }

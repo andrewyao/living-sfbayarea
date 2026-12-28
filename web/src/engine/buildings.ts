@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CITY } from '../../../shared/city.ts';
 import { COMMON_FRAG, COMMON_VERT, U } from './env.ts';
+import { PHOTO_FRAG, photoUniforms } from './photo.ts';
 
 const VERT = COMMON_VERT + /* glsl */ `
 attribute vec4 pos4; attribute vec4 attr; attribute vec4 yr4; attribute vec4 roof4; uniform float uYear; varying vec3 vR; varying vec3 vW; varying vec3 vP; varying float vH; varying vec4 vA; varying vec2 vL;
@@ -9,7 +10,7 @@ void main(){ vec4 w=modelMatrix*vec4(pos4.xyz,1.); vW=w.xyz; vP=pos4.xyz*2047.93
   if(floor(yr4.x*255.+.5)+floor(yr4.y*255.+.5)*256.>uYear) gl_Position=vec4(2.,2.,2.,1.); }`;
 
 // styles: 0 wood 1 brick 2 brownstone 3 stone 4 concrete 5 glass 6 industrial 7 civic 8 structure 9 modern
-const FRAG = COMMON_FRAG + /* glsl */ `
+const FRAG = COMMON_FRAG + PHOTO_FRAG + /* glsl */ `
 varying vec3 vR; varying vec3 vW; varying vec3 vP; varying float vH; varying vec4 vA; varying vec2 vL; uniform float uMode,uMaskLo,uKeepN,uBeacon; uniform vec4 uKeep[8];
 vec3 pick(vec3 a,vec3 b,vec3 c,vec3 d,float r){return r<.25?a:r<.5?b:r<.75?c:d;}
 void main(){
@@ -44,6 +45,11 @@ void main(){
   if(up>.32){ alb=roof*(.9+.2*r3); float pitched=1.-smoothstep(.93,.985,up); alb*=.94+.1*noise(vP.xz*.07+r);
     if(pitched>.5&&px<.5) alb*=.93+.09*step(.5,fract(vP.y*3.2));
     if(pitched<.5&&st!=0&&st!=8){ float g=h21(floor(vP.xz/5.)+r*91.); alb=mix(alb,alb*.72,step(.94,g)*smoothstep(3.,.8,px)); } ao=1.;
+    ${'' /* the aerial photograph, on roofs low enough to stand where it shows them: a tall building leans away from its footprint */}
+    if(uPhotoOn>.001&&st!=8&&(tint<4||tint==5||tint==8)){ vec4 ph=photoAt(vW.xz); vec3 lw=vec3(.3,.59,.11);
+      ${'' /* branches and shade over a roof are not its colour: greener than the roof as a whole, or far darker. On a big flat roof the dark parts are solar panels, and stay */}
+      float leaf=smoothstep(.04,.16,(ph.g-max(ph.r,ph.b))/max(ph.g,.02)-max(0.,(roof.g-max(roof.r,roof.b))/max(roof.g,.02))), dim=1.-smoothstep(.3,.6,dot(ph.rgb,lw)/max(dot(roof,lw),.02)); if(st!=0&&pitched<.5) dim=0.;
+      alb=mix(alb,ph.rgb,ph.a*(1.-smoothstep(14.,34.,vH))*smoothstep(.4,.7,up)*(1.-max(leaf,dim))*(st==0?.7:1.)); }
   } else {
     ${'' /* the facade tangent comes from a quantized bearing, so windows hold still however noisy the derivative normal is */}
     float th=floor(atan(N.x,-N.z)*162.97466+.5)/162.97466; vec2 tq=vec2(cos(th),sin(th)); float u=dot(vP.xz,tq); float v=vH; alb=wall;
@@ -90,7 +96,7 @@ void main(){
 }`;
 export function buildingMaterial(far: boolean, keep?: THREE.Vector4[]) {
   const uKeep = Array.from({ length: 8 }, (_, i) => keep?.[i] ?? new THREE.Vector4(0, 0, -1, -1));
-  return new THREE.ShaderMaterial({ uniforms: { ...U, uMode: { value: far ? 2 : 0 }, uMaskLo: { value: 0 }, uKeep: { value: uKeep }, uKeepN: { value: keep?.length ?? 0 }, uBeacon: { value: CITY.look?.beacons ?? 120 } }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
+  return new THREE.ShaderMaterial({ uniforms: { ...U, uMode: { value: far ? 2 : 0 }, uMaskLo: { value: 0 }, uKeep: { value: uKeep }, uKeepN: { value: keep?.length ?? 0 }, uBeacon: { value: CITY.look?.beacons ?? 120 }, ...photoUniforms() }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
 }
 
 /**

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { COMMON_FRAG, COMMON_VERT, U } from './env.ts';
 import { CITY } from '../../../shared/city.ts';
+import { PHOTO_FRAG, photoUniforms } from './photo.ts';
 import { runwayEnds, RUNWAY_HALF_WIDTH } from './airport.ts';
 
 // index order must match MAT in tools/bake/bake.py  [day colour]
@@ -26,7 +27,8 @@ void main(){ vec4 A=floor(attr*255.+.5); vec4 w=modelMatrix*vec4(pos4.xyz,1.); v
 
 const FRAG = COMMON_FRAG + /* glsl */ `
 varying vec3 vW; varying float vAlong; varying float vMat; varying float vW8; varying float vInfo; varying float vAcross; varying vec2 vL;
-uniform vec3 uPal[${PAL.length}]; uniform float uMode; uniform vec2 uFarO; uniform float uMaskLo; uniform sampler2D uPhoto; uniform vec3 uPhotoBox; uniform float uPhotoOn;
+uniform vec3 uPal[${PAL.length}]; uniform float uMode; uniform vec2 uFarO; uniform float uMaskLo;
+${PHOTO_FRAG}
 ${'' /* runway axes from city.json thresholds (x, z of each end); markings measure from them, not from the baked ribbon */}
 uniform vec4 uRwy[8]; uniform float uRwyN, uRwyHW;
 // distance along the nearest runway from its nearer threshold, across it from the centreline, its length; s<0 when none
@@ -81,8 +83,8 @@ void main(){
     if(m==39) alb=mix(vec3(.52,.36,.31),vec3(.45),.35);
   }
   if(m==35){ road=.3; float vis=smoothstep(1.4,.3,px); float tie=step(.55,fract(vAlong/1.6)); float ra=band(abs(vAcross*1.5),.72,.06,px*.6); alb=mix(mix(alb,vec3(.50,.46,.40),.5),mix(vec3(.52,.47,.41)*(.75+.35*tie),vec3(.40,.38,.37),ra),vis); }
-  ${'' /* the aerial photograph (photo.ts), where there is one. Its own shadows are lifted and lose their blue, since the sun here casts them again; walls keep their colour */}
-  if(uPhotoOn>.001){ vec4 ph=texture(uPhoto,(vW.xz-uPhotoBox.xy)*uPhotoBox.z); float lm=dot(ph.rgb,vec3(.3,.59,.11)), dk=1.-smoothstep(0.,.14,lm); vec3 pc=ph.rgb; pc.b=min(pc.b,mix(1.,max(pc.g,pc.r)*.85,min(1.,dk*2.5))); pc=mix(pc,lm*vec3(1.,1.02,.82),dk*.5); alb=mix(alb,pc*(1.+1.4*dk)+.012*dk*vec3(1.,1.,.8),uPhotoOn*step(.5,ph.a)*step(.4,abs(N.y))); }
+  ${'' /* the aerial photograph (photo.ts), where there is one; walls keep their colour */}
+  if(uPhotoOn>.001){ vec4 ph=photoAt(vW.xz); alb=mix(alb,ph.rgb,ph.a*step(.4,abs(N.y))); }
   ${'' /* winter */}
   float plow=road>.5?mix(.55,.12,smoothstep(28.5,31.5,float(m))):1.; float sn=uSnow*plow*smoothstep(.2,.75,N.y)*(.72+.28*smoothstep(.2,.7,rough)); if(m==26||m==37) sn*=.15;
   alb=mix(alb,vec3(.86,.88,.92),clamp(sn,0.,1.)); alb*=1.-.34*uWet*(1.-sn)*(road>.5||!veg?1.:.45);
@@ -130,7 +132,7 @@ const RWY = (() => {
 export function groundMaterial(mode: 'base' | 'overlay' | 'structure' | 'raised' | 'farraised' | 'far' | 'faroverlay') {
   const far = mode.startsWith('far'), ov = mode === 'overlay' || mode === 'faroverlay';
   const m = new THREE.ShaderMaterial({
-    uniforms: { ...U, uPal: { value: col }, uMode: { value: far ? 2 : 0 }, uMaskLo: { value: 0 }, uFarO: { value: new THREE.Vector2() }, uPhoto: { value: null }, uPhotoBox: { value: new THREE.Vector3() }, uPhotoOn: { value: 0 }, ...RWY },
+    uniforms: { ...U, uPal: { value: col }, uMode: { value: far ? 2 : 0 }, uMaskLo: { value: 0 }, uFarO: { value: new THREE.Vector2() }, ...photoUniforms(), ...RWY },
     vertexShader: VERT, fragmentShader: FRAG, side: ov ? THREE.FrontSide : THREE.DoubleSide,
   });
   if (ov) { m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -1.5; m.polygonOffsetUnits = -6; }
