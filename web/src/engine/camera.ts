@@ -113,9 +113,15 @@ export function gestureStep(prevSpan: number, span: number, prevAng: number, ang
   return { zoom: twisting ? 1 : raw ** 0.4, turn: (-da * 180) / Math.PI };
 }
 
+/** The lens carried along a street, in place of the orbit: where it stands, how high above the ground, and where it looks (degrees). */
+export interface Street { x: number; z: number; h: number; yaw: number; pitch: number; fov: number }
+/** What the visitor's hands do while the lens is on a street. */
+export interface StreetHands { look(dx: number, dy: number): void; step(metres: number): void; ended(): void }
+const LENS = 20;
+
 /** Long-lens orbit camera: the narrow field of view gives the miniature, near-isometric look. */
 export class CameraRig {
-  cam = new THREE.PerspectiveCamera(20, 1, 10, 200000);
+  cam = new THREE.PerspectiveCamera(LENS, 1, 10, 200000);
   /** az: compass bearing the camera looks toward; tilt: degrees above the horizon */
   pose: Pose = { x: 900, z: -300, dist: 6400, az: 318, tilt: 42 };
   goal: Pose = { ...this.pose };
@@ -125,6 +131,12 @@ export class CameraRig {
   private fly: { a: Pose; b: Pose; t: number; T: number; hop: number } | null = null;
   private ptr = new Map<number, { x: number; y: number }>(); private mode: 'pan' | 'rot' | null = null; private grab: THREE.Vector3 | null = null; private pinch = 0; private pinchAng = 0; private vel = { x: 0, z: 0 }; private moved = 0; private grabY = 0;
   private keys = new Set<string>(); drift = 0; private followBlend = 0; private touch = false;
+  street: Street | null = null; /** down among the walls, where what is painted flat for a view from above looks wrong */ get low() { return !!this.street && this.street.h < 12; }
+  private hands: StreetHands | null = null;
+  /** Put the lens on a street. The orbit waits at its closest distance, so what is sized by distance stays in its usual range. */
+  enterStreet(s: Street, hands: StreetHands) { this.leaveStreet(); this.fly = null; this.follow = null; this.drift = 0; this.vel.x = this.vel.z = 0; this.street = s; this.hands = hands; }
+  /** Back to the orbit, over the same spot. Every other way of moving the camera comes through here first. */
+  leaveStreet() { const h = this.hands; if (!this.street) return; this.street = null; this.hands = null; this.cam.fov = LENS; this.place(); h?.ended(); }
   constructor(private el: HTMLElement, private groundAt: (r: THREE.Ray, o?: THREE.Vector3) => THREE.Vector3 | null, private h: (x: number, z: number) => number) {
     el.addEventListener('pointerdown', (e) => {
       try { el.setPointerCapture(e.pointerId); } catch { /* the gesture still tracks if capture is refused */ }
@@ -134,6 +146,7 @@ export class CameraRig {
     });
     el.addEventListener('pointermove', (e) => {
       const p = this.ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; this.moved += Math.abs(dx) + Math.abs(dy);
+      if (this.street) { p.x = e.clientX; p.y = e.clientY; if (this.ptr.size === 1) this.hands?.look(dx, dy); return; }
       if (this.ptr.size === 2) {
         p.x = e.clientX; p.y = e.clientY; const [a, b] = [...this.ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x); this.user();
         if (this.pinch > 0) { const step = gestureStep(this.pinch, d, this.pinchAng, ang); this.goal.dist *= step.zoom; this.goal.az += step.turn; }
@@ -156,12 +169,12 @@ export class CameraRig {
     });
     const up = (e: PointerEvent) => {
       const fling = this.touch ? TOUCH_FLING : 7;
-      if (this.ptr.delete(e.pointerId) && this.mode === 'pan' && this.moved > 4) { this.goal.x += this.vel.x * fling; this.goal.z += this.vel.z * fling; }
+      if (this.ptr.delete(e.pointerId) && this.mode === 'pan' && this.moved > 4 && !this.street) { this.goal.x += this.vel.x * fling; this.goal.z += this.vel.z * fling; }
       this.mode = null; if (this.ptr.size === 0) this.touch = false; else if (this.ptr.size === 1) { const [p] = this.ptr.values(); this.mode = 'pan'; this.grab = this.rayGround(p.x, p.y); this.grabY = this.grab?.y ?? this.focusY; }
     };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('contextmenu', (e) => e.preventDefault());
     el.addEventListener('wheel', (e) => {
-      e.preventDefault(); this.user(true); const k = Math.exp(clamp(e.deltaY * (e.deltaMode ? 18 : 1), -240, 240) * (e.ctrlKey ? 0.006 : 0.0016));
+      e.preventDefault(); if (this.street) { this.hands?.step(clamp(-e.deltaY * (e.deltaMode ? 18 : 1), -240, 240) * 0.05); return; } this.user(true); const k = Math.exp(clamp(e.deltaY * (e.deltaMode ? 18 : 1), -240, 240) * (e.ctrlKey ? 0.006 : 0.0016));
       const cap = maxDist(this.goal.tilt, this.cam.aspect || 1, this.goal.az), nd = clamp(this.goal.dist * k, MIN_DIST, cap), f = nd / this.goal.dist;
       if (!this.follow) { const g = this.rayGround(e.clientX, e.clientY); if (g && g.distanceTo(this.focus) < this.goal.dist * 1.5) { this.goal.x += (g.x - this.goal.x) * (1 - f); this.goal.z += (g.z - this.goal.z) * (1 - f); } } this.goal.dist = nd; this.keep();
     }, { passive: false });
@@ -179,24 +192,37 @@ export class CameraRig {
   /** Where the cursor's ray crosses the horizontal plane at height y, or null when it points at or above it. */
   private rayLevel(cx: number, cy: number, y: number) { const r = this.ray(cx, cy); if (r.direction.y > -0.01) return null; const t = (y - r.origin.y) / r.direction.y; return t > 0 ? r.origin.clone().addScaledVector(r.direction, t) : null; }
   flyTo(p: Partial<Pose>, T?: number) {
+    this.leaveStreet();
     const a = { ...this.pose }, b = { ...this.goal, ...p }; b.az = a.az + ((((b.az - a.az) % 360) + 540) % 360) - 180;
     const c = containFocus(b.x, b.z, b.dist, b.tilt, b.az, this.cam.aspect || 1); b.x = c.x; b.z = c.z; b.dist = c.dist;
     const d = Math.hypot(b.x - a.x, b.z - a.z), hop = Math.max(0, d * 1.1 - Math.max(a.dist, b.dist)) * 0.8;
     this.follow = null; this.fly = { a, b, t: 0, T: T ?? clamp(0.9 + Math.log10(1 + d / 400) * 0.9, 0.9, 4), hop }; this.goal = { ...b };
   }
-  startFollow(fn: () => THREE.Vector3 | null) { this.follow = fn; this.fly = null; this.followBlend = 0; }
+  startFollow(fn: () => THREE.Vector3 | null) { this.leaveStreet(); this.follow = fn; this.fly = null; this.followBlend = 0; }
   snap(p: Partial<Pose>) {
+    this.leaveStreet();
     Object.assign(this.pose, p); Object.assign(this.goal, p); this.fly = null;
     const c = containFocus(this.pose.x, this.pose.z, this.pose.dist, this.pose.tilt, this.pose.az, this.cam.aspect || 1);
     this.pose.x = this.goal.x = c.x; this.pose.z = this.goal.z = c.z; this.pose.dist = this.goal.dist = c.dist;
   }
   private place() {
+    if (this.street) {
+      // the height is read afresh, not eased, or a quick walk would sink into a climb
+      const s = this.street, y = Math.max(0, this.h(s.x, s.z)), up = (s.pitch * Math.PI) / 180, w = (s.yaw * Math.PI) / 180, c = this.cam; this.focusY = y; this.focus.set(s.x, y, s.z);
+      c.position.set(s.x, y + s.h, s.z); c.up.set(0, 1, 0); c.lookAt(s.x + Math.sin(w) * Math.cos(up), y + s.h + Math.sin(up), s.z - Math.cos(w) * Math.cos(up));
+      c.fov = s.fov; c.near = Math.max(0.3, s.h * 0.1); c.far = 16000; c.updateProjectionMatrix(); c.updateMatrixWorld(true); return;
+    }
     const p = this.pose, t = (p.tilt * Math.PI) / 180, a = (p.az * Math.PI) / 180; this.focus.set(p.x, this.focusY, p.z);
     this.cam.position.set(p.x - Math.sin(a) * Math.cos(t) * p.dist, this.focusY + Math.sin(t) * p.dist, p.z + Math.cos(a) * Math.cos(t) * p.dist); this.cam.up.set(0, 1, 0);
     this.cam.lookAt(this.focus); this.cam.near = Math.max(8, p.dist * 0.12); this.cam.far = Math.max(16000, p.dist * (p.tilt < 25 ? 9 : 5) + 12000); this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld(true);
   }
   update(dt: number) {
     const g = this.goal, p = this.pose;
+    if (this.street) {
+      const K = (k: string) => this.keys.has(k), fw = (K('arrowup') || K('w') ? 1 : 0) - (K('arrowdown') || K('s') ? 1 : 0), rt = (K('arrowright') || K('d') ? 1 : 0) - (K('arrowleft') || K('a') ? 1 : 0);
+      if (fw) this.hands?.step(fw * 14 * dt); if (rt) this.hands?.look(-rt * 500 * dt, 0);
+      const s = this.street; for (const q of [g, p]) { q.x = s.x; q.z = s.z; q.dist = MIN_DIST; q.tilt = 30; q.az = s.yaw; } this.place(); return;
+    }
     if (this.keys.size) {
       const K = (k: string) => this.keys.has(k), s = g.dist * 0.42 * dt, a = (g.az * Math.PI) / 180, fw = (K('arrowup') || K('w') ? 1 : 0) - (K('arrowdown') || K('s') ? 1 : 0), rt = (K('arrowright') || K('d') ? 1 : 0) - (K('arrowleft') || K('a') ? 1 : 0);
       if (fw || rt) { this.user(); g.x += (Math.sin(a) * fw + Math.cos(a) * rt) * s; g.z += (-Math.cos(a) * fw + Math.sin(a) * rt) * s; }

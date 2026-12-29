@@ -34,7 +34,7 @@ const manifest = () => JSON.stringify({
 });
 const city: Plugin = {
   name: 'city',
-  config: () => ({ define: { __CITY__: JSON.stringify(CITY), __SITE__: JSON.stringify({ base: BASE, data: DATA }), __HAS_PREVIEW__: existsSync(join(cityStatic, 'media/preview.mp4')) } }),
+  config: () => ({ define: { __CITY__: JSON.stringify(CITY), __SITE__: JSON.stringify({ base: BASE, data: DATA }), __HAS_PREVIEW__: existsSync(join(cityStatic, 'media/preview.mp4')), __WALKS__: existsSync(join(cityDir, 'walks.json')) ? JSON.stringify(JSON.parse(readFileSync(join(cityDir, 'walks.json'), 'utf8'))) : '[]' } }),
   transformIndexHtml(html) {
     const boot = existsSync(join(cityDir, 'boot.svg')) ? readFileSync(join(cityDir, 'boot.svg'), 'utf8').trim() : BOOT;
     // what search engines and link previews read: the site and who made it, as schema.org data (%PUBLIC_URL% is filled in by the server)

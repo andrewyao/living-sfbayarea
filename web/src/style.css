@@ -94,3 +94,8 @@ input[type=search]{width:100%;padding:8px 0;border-bottom:1px solid var(--line);
 .sc-bar{position:absolute;left:0;top:0;height:3px;width:100%;background:var(--acc);transform-origin:left;animation:scbar var(--d) linear both}.card.sc.paused .sc-bar{animation-play-state:paused}@keyframes scbar{from{transform:scaleX(0)}}
 .touring .feedbox{opacity:0;pointer-events:none}
 .fl summary{grid-template-columns:1fr;gap:1px}.fl summary em{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fl details p{font-size:12.500px;padding:5px 0 0}.fl details p.quiet{padding-top:3px}.fl .acts{margin:6px 0 4px}.fl .acts a{margin-left:0}
+
+/* a walk along a street */
+.walking .feedbox{opacity:0;pointer-events:none}
+.card.walk{width:min(560px,calc(100% - 32px));padding:14px 20px}.card.walk .wk-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.card.walk h2{font:600 19px/1.25 var(--ui);margin:0}.card.walk .wk-top span{color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}.card.walk p{margin:2px 0 0}
+.card.walk input{width:100%;margin:10px 0 0;accent-color:var(--acc)}.card.walk .acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}.card.walk .wk-set{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.card.walk .wk-set button{color:var(--dim);background:none;border-radius:0;padding:6px 10px}.card.walk .wk-set .on{color:var(--ink);background:#f2eee526}.card.walk .wk-end{margin-left:auto;color:var(--dim)}
