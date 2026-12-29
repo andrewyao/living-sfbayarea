@@ -82,7 +82,9 @@ void main(){
     }
     if(m==39) alb=mix(vec3(.52,.36,.31),vec3(.45),.35);
   }
-  if(m==35){ road=.3; float vis=smoothstep(1.4,.3,px); float tie=step(.55,fract(vAlong/1.6)); float ra=band(abs(vAcross*1.5),.72,.06,px*.6); alb=mix(mix(alb,vec3(.50,.46,.40),.5),mix(vec3(.52,.47,.41)*(.75+.35*tie),vec3(.40,.38,.37),ra),vis); }
+  ${'' /* down on a street, tracks laid in the road are two rails and the road shows between them */}
+  if(m==35&&vInfo>.5&&uCarNear>1.){ if(abs(abs(vAcross*1.5)-.72)>.05+min(px*.5,.12)) discard; alb=vec3(.30,.30,.31); road=.5; }
+  else if(m==35){ road=.3; float vis=smoothstep(1.4,.3,px); float tie=step(.55,fract(vAlong/1.6)); float ra=band(abs(vAcross*1.5),.72,.06,px*.6); alb=mix(mix(alb,vec3(.50,.46,.40),.5),mix(vec3(.52,.47,.41)*(.75+.35*tie),vec3(.40,.38,.37),ra),vis); }
   ${'' /* the aerial photograph (photo.ts), where there is one; walls keep their colour */}
   if(uPhotoOn>.001){ vec4 ph=photoAt(vW.xz); alb=mix(alb,ph.rgb,ph.a*step(.4,abs(N.y))); }
   ${'' /* winter */}
@@ -95,6 +97,8 @@ void main(){
     float sp=m==32?46.:m==31?36.:44.; float a=fract(vAlong/sp)-.5; float sd=m==32?vAcross*.4:vAcross*vW8*.5; float q=exp(-(a*a*sp*sp+sd*sd)/(m==32?260.:120.));
     ${'' /* arterials carry the light; side streets are dim; paths in parks are dark */}
     float far=smoothstep(1.,6.,px), lum=mix(q,.24,far), k=m==28?0.:m==29?.13:m==30?.56:m==31?.98:m==39?.6:1.;
+    ${'' /* the filled road between mapped curbs is lit evenly, and on a street walk the lanes fade into it */}
+    float even=vInfo>239.&&vInfo<241.?1.:uCarNear>1.&&(m==30||m==31)?smoothstep(.45,1.,abs(vAcross)):0.; lum=mix(lum,.24,even); k=mix(k,.56,even);
     vec3 lc=m==32?vec3(1.,.70,.40):mix(vec3(1.,.62,.30),vec3(1.,.83,.60),smoothstep(.35,.65,noise(vW.xz*.0006+.37)));
     emit+=lc*lum*k*uLamps*.8*(alb+.12);
   } else if(uLamps>.01&&(m==27||m==16||m==17||m==19||m==20||m==11)) emit+=vec3(1.,.75,.5)*alb*uLamps*(m==19?.22:m==27?.09:.045);
@@ -102,7 +106,7 @@ void main(){
   if(m==19&&uLamps>.01){ vec2 c=vW.xz/70.; vec2 f=fract(c)-.5; float pool=exp(-dot(f,f)*9.)*step(.35,h21(floor(c))); emit+=vec3(1.,.72,.38)*alb*pool*uLamps*.9; }
   ${'' /* representative traffic: simulated, density follows observed/typical conditions */}
   ${'' /* near a visitor on a street the cars are solid (live/cars.ts) */}
-  if(uTrafficOn>.5&&m>=30&&m<=32&&vInfo<250.&&(uCarNear<1.||distance(vW.xz,cameraPosition.xz)>uCarNear)){
+  if(uTrafficOn>.5&&m>=30&&m<=32&&vInfo<239.&&(uCarNear<1.||distance(vW.xz,cameraPosition.xz)>uCarNear)){
     float n=max(1.,floor(mod(vInfo,16.)+.5)), one=step(15.5,mod(vInfo,32.)), hw=vW8*.5, lw=(hw*2.-(m==32?2.4:m==31?1.6:2.))/n, d=vAcross*hw+lw*n*.5, ln=floor(d/lw);
     if(ln>=0.&&ln<n){
       float dir=one>.5?1.:(ln>=n*.5?1.:-1.); float spd=(m==32?24.:m==31?10.:7.5)*(.9+.2*h11(ln+3.)); float gap=m==32?42.:m==31?38.:74.;

@@ -69,6 +69,29 @@
   "status": "baked"
  },
  {
+  "id": "sf-curbs",
+  "name": "Curbs and Islands",
+  "provider": "San Francisco Public Works via DataSF",
+  "category": "Geodata",
+  "docs": "https://data.sf.gov/d/emxt-b6yg",
+  "endpoint": "https://data.sf.gov/resource/emxt-b6yg.geojson",
+  "dataType": "Curb lines and traffic islands",
+  "coverage": "San Francisco",
+  "updateFrequency": "Not updated (historical only)",
+  "license": "Public domain (PDDL)",
+  "tested": {
+   "at": "2026-12-29",
+   "result": "218 blocks and 75 islands beside Market, Valencia and Lombard streets"
+  },
+  "limitations": "From working drawings, so some lines are missing or out of date. Used only along the three street walks; elsewhere, and where a curb is missing, sidewalks are a strip of set width.",
+  "auth": "None",
+  "pricing": "Free",
+  "rateLimit": "None published",
+  "observedLatency": null,
+  "class": "static",
+  "status": "baked"
+ },
+ {
   "id": "sf-development-pipeline",
   "name": "San Francisco Development Pipeline",
   "provider": "San Francisco Planning via DataSF",
