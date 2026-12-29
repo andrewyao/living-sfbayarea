@@ -8,7 +8,7 @@ import { Photo } from './photo.ts';
 import { buildingMaterial, depthMaterial, farDepthMaterial } from './buildings.ts';
 import { waterMaterial, shore } from './water.ts';
 import type { Sections } from './codec.ts';
-import { bareGeometry, firDepth, firGeometry, firMaterial, lampMaterial, leafyGeometry, palmGeometry, splitTrees, treeDepth, treeMaterial, treeUniforms, type Shape } from './trees.ts';
+import { bareGeometry, firDepth, firGeometry, firMaterial, lampMaterial, fineBare, fineLeafy, fineTreeMaterial, fineTrees, leafyGeometry, palmGeometry, splitTrees, treeDepth, treeMaterial, treeUniforms, treesNear, type Shape, type Stand } from './trees.ts';
 
 export interface CityMeta {
   lat0: number; lon0: number; tile: number; cell: number; gx0: number; gn0: number; gw: number; gh: number; built: string; v?: string;
@@ -17,12 +17,14 @@ export interface CityMeta {
 }
 interface Grid { gw: number; gh: number; cell: number }
 type Decoded = { head: any; s: Sections; bytes: number };
-interface Tile { key: string; kind: string; tx: number; ty: number; cx: number; cz: number; state: 0 | 1 | 2 | 3; objs: THREE.Object3D[]; used: number; info?: Int16Array; names?: string[]; bytes: number; wantT: number; fails: number }
+interface Tile { key: string; kind: string; tx: number; ty: number; cx: number; cz: number; state: 0 | 1 | 2 | 3; objs: THREE.Object3D[]; used: number; info?: Int16Array; names?: string[]; bytes: number; wantT: number; fails: number; roads?: Strip[]; paved?: ((x: number, z: number) => boolean) | null; stands?: THREE.Mesh[] }
 
 /** normalized int16 -> metres */
 const SC = 32767 / 16;
 /** Distant ground and skyline fetched ahead of need, in metres around where the camera is headed. */
 const AHEAD = 16000;
+/** Metres round a visitor on a street within which trees are drawn finely. */
+const FINE = 80;
 /** The visitor's browser asks sites to go easy on data: fetch only what is on screen. */
 const SPARING = typeof navigator !== 'undefined' && (navigator as any).connection?.saveData === true;
 /** Free the CPU copy once the GPU has it; a lost context reloads the page. */
@@ -38,6 +40,39 @@ export function geom(p: Int16Array, a: Uint8Array, i: Uint16Array | Uint32Array,
   return g;
 }
 
+/** One road as it is drawn in one tile: its middle line, how far along each point is, its width in metres and its lanes. */
+export interface Strip { x: number[]; z: number[]; s: number[]; w: number; lanes: number; one: boolean; link: boolean; mat: number; box: [number, number, number, number] }
+/** Reads the roads back out of the ground overlay, where each is a ribbon of vertices in pairs, left then right. */
+export function roadStrips(p: Int16Array, a: Uint8Array, ox: number, oz: number): Strip[] {
+  const out: Strip[] = [], n = p.length / 4, pair = (i: number) => i + 1 < n && a[i * 4] >= MATS.street && a[i * 4] <= MATS.highway && a[i * 4 + 1] === 0 && a[i * 4 + 5] === 255 && a[i * 4 + 4] === a[i * 4];
+  for (let i = 0; i < n;) {
+    if (!pair(i) || !pair(i + 2)) { i++; continue; }
+    const mat = a[i * 4], w = a[i * 4 + 2], info = a[i * 4 + 3], q: Strip = { x: [], z: [], s: [], w: w / 4, lanes: Math.max(1, info & 15), one: (info & 16) > 0, link: (info & 32) > 0, mat, box: [Infinity, Infinity, -Infinity, -Infinity] };
+    // the length along the road only grows within one ribbon, so a step back is the start of the next
+    for (let along = -Infinity; pair(i) && a[i * 4] === mat && a[i * 4 + 2] === w && a[i * 4 + 3] === info && p[i * 4 + 3] > along; i += 2) {
+      along = p[i * 4 + 3]; const x = (p[i * 4] + p[i * 4 + 4]) / 32 + ox, z = (p[i * 4 + 2] + p[i * 4 + 6]) / 32 + oz, k = q.x.length;
+      q.s.push(k ? q.s[k - 1] + Math.hypot(x - q.x[k - 1], z - q.z[k - 1]) : 0); q.x.push(x); q.z.push(z); const b = q.box; b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z);
+    }
+    if (q.x.length > 1 && q.s[q.s.length - 1] > 1) out.push(q);
+  }
+  return out;
+}
+/** A filled road surface with no lanes of its own, between mapped curbs (tools/bake/bake.py PAVED). */
+const PAVED = 240, YARD = 16;
+/** The road surface between mapped curbs in one tile, or null where none is mapped. */
+export function pavement(p: Int16Array, a: Uint8Array, idx: ArrayLike<number>, ox: number, oz: number): ((x: number, z: number) => boolean) | null {
+  const yards = new Map<number, number[]>(), key = (i: number, j: number) => i * 4096 + j;
+  for (let t = 0; t + 2 < idx.length; t += 3) {
+    if (a[idx[t] * 4 + 3] !== PAVED || a[idx[t] * 4] !== MATS.street) continue; const q = [0, 1, 2].flatMap((k) => [p[idx[t + k] * 4] / 16 + ox, p[idx[t + k] * 4 + 2] / 16 + oz]), X = [q[0], q[2], q[4]], Z = [q[1], q[3], q[5]];
+    for (let i = Math.floor((Math.min(...X) - ox) / YARD); i <= Math.floor((Math.max(...X) - ox) / YARD); i++) for (let j = Math.floor((Math.min(...Z) - oz) / YARD); j <= Math.floor((Math.max(...Z) - oz) / YARD); j++) yards.get(key(i, j))?.push(...q) ?? yards.set(key(i, j), [...q]);
+  }
+  if (!yards.size) return null;
+  return (x, z) => {
+    const l = yards.get(key(Math.floor((x - ox) / YARD), Math.floor((z - oz) / YARD))); if (!l) return false;
+    for (let t = 0; t < l.length; t += 6) { const s = (i: number, j: number) => (l[t + j] - l[t + i]) * (z - l[t + i + 1]) - (l[t + j + 1] - l[t + i + 1]) * (x - l[t + i]), u = s(0, 2), v = s(2, 4), w = s(4, 0); if ((u >= 0 && v >= 0 && w >= 0) || (u <= 0 && v <= 0 && w <= 0)) return true; }
+    return false;
+  };
+}
 /** Streams and level-of-details the baked city. */
 export class City {
   group = new THREE.Group();
@@ -86,6 +121,11 @@ export class City {
     const m = this.meta, { gw, gh, cell } = this.grid, fx = Math.min(Math.max((x - m.gx0) / cell, 0), gw - 1.001), fn = Math.min(Math.max((-z - m.gn0) / cell, 0), gh - 1.001), i = fx | 0, j = fn | 0, a = fx - i, b = fn - j, H = this.heightData, o = j * gw + i;
     return (H[o] * (1 - a) + H[o + 1] * a) * (1 - b) + (H[o + gw] * (1 - a) + H[o + gw + 1] * a) * b;
   }
+  /** The height of the ground as drawn: each cell is two flat triangles, which height() smooths over. */
+  surface(x: number, z: number): number {
+    const m = this.meta, { gw, gh, cell } = this.grid, fx = Math.min(Math.max((x - m.gx0) / cell, 0), gw - 1.001), fn = Math.min(Math.max((-z - m.gn0) / cell, 0), gh - 1.001), i = fx | 0, j = fn | 0, a = fx - i, b = fn - j, H = this.heightData, o = j * gw + i, sw = H[o], se = H[o + 1], nw = H[o + gw], ne = H[o + gw + 1];
+    return a + b > 1 ? ne + (nw - ne) * (1 - a) + (se - ne) * (1 - b) : sw + (se - sw) * a + (nw - sw) * b;
+  }
   waterInView = true; private shoreData: Uint8Array | null = null; private shoreBox = [0, 0, 1, 1, 1, 1]; private ray = new THREE.Raycaster();
   /** Is open sea on screen? Tested at a few points against the shore raster. */
   private seaInView(cam: THREE.PerspectiveCamera) {
@@ -122,7 +162,7 @@ export class City {
     if (t.kind === 'g') {
       if (s.bp) add(this.pictured(new THREE.Mesh(geom(s.bp, s.ba, s.bi, R), this.mats.base), t), 0);
       if (s.wp) { raiseReflectingPool(s.wp, t.cx, -t.cz, (e, n) => this.height(e, -n)); add(new THREE.Mesh(geom(s.wp, s.wa, s.wi, R), this.mats.water), 4); (t as any).wet = Math.abs(this.height(t.cx, t.cz) - 2) < 6; }
-      if (s.op) { add(this.pictured(new THREE.Mesh(geom(s.op, s.oa, s.oi, R), this.mats.overlay), t), 1); this.learnStreets(t, s.op, s.oa); }
+      if (s.op) { add(this.pictured(new THREE.Mesh(geom(s.op, s.oa, s.oi, R), this.mats.overlay), t), 1); this.learnStreets(t, s.op, s.oa); t.roads = roadStrips(s.op, s.oa, t.cx, t.cz); t.paved = pavement(s.op, s.oa, s.oi, t.cx, t.cz); }
       if (s.sp) add(new THREE.Mesh(geom(s.sp, s.sa, s.si, R + 500), this.mats.structure), 6, true);
       if (s.dp) add(new THREE.Mesh(geom(s.dp, s.da, s.di, R + 500), this.mats.raised), 6, true);
     } else if (t.kind === 'f') {
@@ -143,7 +183,7 @@ export class City {
         for (const [shape, part] of Object.entries(splitTrees(s.t, s.k)) as [Shape, { inst: Int16Array; kind: Uint8Array }][]) {
           const [mat, depth] = shape === 'fir' ? [firMaterial, firDepth] : [treeMaterial, treeDepth], geo = this.treeGeo[shape === 'fall' ? 'ever' : shape], g = new THREE.InstancedBufferGeometry(), n = part.kind.length; for (const [k, v] of Object.entries(geo[0].attributes)) g.setAttribute(k, v);
           g.setAttribute('inst', once(new THREE.InstancedBufferAttribute(part.inst, 4, true))); g.setAttribute('kind', once(new THREE.InstancedBufferAttribute(part.kind, 1))); g.instanceCount = n; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 20, 0), R);
-          const o = new THREE.Mesh(g, mat); o.position.set(t.cx, 0, t.cz); o.renderOrder = 8; o.visible = false; o.matrixAutoUpdate = false; o.updateMatrix(); o.userData.cast = true; o.userData.depth = depth; o.userData.n = n; o.userData.shape = shape; this.group.add(o); t.objs.push(o); o.updateMatrixWorld(true);
+          const o = new THREE.Mesh(g, mat); o.position.set(t.cx, 0, t.cz); o.renderOrder = 8; o.visible = false; o.matrixAutoUpdate = false; o.updateMatrix(); o.userData.cast = true; o.userData.depth = depth; o.userData.n = n; o.userData.shape = shape; if (shape !== 'fir') { o.userData.stand = part; (t.stands ??= []).push(o); } this.group.add(o); t.objs.push(o); o.updateMatrixWorld(true);
         }
       }
       if (s.l) {
@@ -215,7 +255,7 @@ export class City {
         near.sort((a, b) => a[0] - b[0]); for (const [d, t] of near.slice(0, 2)) this.want(t, 9e5 + d);
       }
     }
-    this.waterInView = water || this.seaInView(cam);
+    this.finely(q); this.waterInView = water || this.seaInView(cam);
     this.photo.update(cp, frustum, q);
     this.pending = miss + this.ready.length + this.photo.busy; if (!this.loadedOnce && miss === 0 && this.frame > 5) this.loadedOnce = true;
     this.pump(); if (this.frame % 120 === 0) this.evict();
@@ -224,7 +264,7 @@ export class City {
   }
   private evict() {
     const list = [...this.tiles.values()].filter((t) => t.state === 2 && t.kind !== 'f' && t.kind !== 'l').sort((a, b) => a.used - b.used); let bytes = list.reduce((s, t) => s + t.bytes, 0); const cap = this.budget * Math.min(1, this.quality);
-    for (const t of list) { if (bytes < cap || this.frame - t.used < 240) break; bytes -= t.bytes; for (const o of t.objs) { this.group.remove(o); (o as THREE.Mesh).geometry.dispose(); } t.objs = []; t.state = 0; t.info = undefined; }
+    for (const t of list) { if (bytes < cap || this.frame - t.used < 240) break; bytes -= t.bytes; for (const o of t.objs) { this.group.remove(o); (o as THREE.Mesh).geometry.dispose(); } t.objs = []; t.state = 0; t.info = undefined; t.roads = undefined; t.paved = undefined; t.stands = undefined; }
   }
   /** March a ray through building boxes of loaded tiles. Returns the first building hit; its id is the tile and the record's place in it. */
   // ---- the city in a chosen year. A city may bake, beside its tiles, the year of the building each vertex belongs to
@@ -269,6 +309,28 @@ export class City {
         if (!o || w > o.w) this.streetDir.set(key, { a: ang, w });
       }
     }
+  }
+  /** Set while a visitor is down on a street: trees round them are drawn finely. */
+  visitor: { x: number; z: number } | null = null; private fine = new THREE.Group(); private fineGeo: Record<'ever' | 'bare' | 'palm', THREE.BufferGeometry> | null = null; private fineAt = { x: Infinity, z: Infinity, built: -1, bare: false };
+  private finely(q: number) {
+    const v = q >= 0.7 && this.showTrees ? this.visitor : null, u = fineTrees.value; if (!v) { if (u.z) { u.z = 0; this.fell(); } return; }
+    u.set(v.x, v.z, FINE); const at = this.fineAt, bare = U.uLeaf.value < 0.45; if (Math.hypot(v.x - at.x, v.z - at.z) < 5 && at.built === this.built && at.bare === bare) return;
+    this.fell(); this.fineAt = { ...v, built: this.built, bare }; this.fineGeo ??= { ever: fineLeafy(), bare: fineBare(), palm: palmGeometry(3) }; if (!this.fine.parent) this.group.add(this.fine);
+    for (const t of this.tiles.values()) if (t.stands && Math.abs(t.cx - v.x) < 500 + FINE && Math.abs(t.cz - v.z) < 500 + FINE) for (const o of t.stands) {
+      const near = treesNear(o.userData.stand as Stand, ((o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry).instanceCount, v.x - t.cx, v.z - t.cz, FINE + 5), n = near.kind.length; if (!n) continue;
+      const shape = o.userData.shape as Shape, g = new THREE.InstancedBufferGeometry(); for (const [k, a] of Object.entries(this.fineGeo[shape === 'fall' ? (bare ? 'bare' : 'ever') : shape === 'palm' ? 'palm' : 'ever'].attributes)) g.setAttribute(k, a);
+      g.setAttribute('inst', new THREE.InstancedBufferAttribute(near.inst, 4, true)); g.setAttribute('kind', new THREE.InstancedBufferAttribute(near.kind, 1)); g.instanceCount = n;
+      const m = new THREE.Mesh(g, fineTreeMaterial); m.position.copy(o.position); m.frustumCulled = false; m.renderOrder = 8; this.fine.add(m);
+    }
+  }
+  /** The shapes are shared, so only what is this mesh's own is let go. */
+  private fell() { for (const m of this.fine.children as THREE.Mesh[]) { for (const k of ['position', 'nrm', 'leaf']) m.geometry.deleteAttribute(k); m.geometry.dispose(); } this.fine.clear(); this.fineAt.x = Infinity; }
+  /** Is this spot on a road between mapped curbs? */
+  pavedAt(x: number, z: number): boolean { return !!this.tiles.get(`g${Math.floor(x / 1000)}_${Math.floor(-z / 1000)}`)?.paved?.(x, z); }
+  /** The roads of the loaded ground tiles that come within r metres of a point. */
+  roadsNear(x: number, z: number, r: number): Strip[] {
+    const out: Strip[] = []; for (const t of this.tiles.values()) if (t.roads && Math.abs(t.cx - x) < 500 + r && Math.abs(t.cz - z) < 500 + r) for (const q of t.roads) if (q.box[0] < x + r && q.box[2] > x - r && q.box[1] < z + r && q.box[3] > z - r) out.push(q);
+    return out;
   }
   /** The direction (radians, scene x/z) of the street nearest a point within about 40 m, or null. */
   streetAngle(x: number, z: number): number | null {

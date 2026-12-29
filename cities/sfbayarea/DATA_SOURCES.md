@@ -2,7 +2,7 @@
 
 Generated 2026-12-28 17:24 UTC by `npm run registry` from the registry files and a running server. Do not edit by hand; edit the registry.
 
-**51 sources investigated.** 28 integrated with no credentials, 18 integrated but waiting for a key, 5 baked into the city, 0 verified but not integrated, 0 restricted by terms or access, 0 unavailable, 0 rejected. At generation time 27 adapters were healthy and 1 were failing.
+**52 sources investigated.** 28 integrated with no credentials, 18 integrated but waiting for a key, 6 baked into the city, 0 verified but not integrated, 0 restricted by terms or access, 0 unavailable, 0 rejected. At generation time 27 adapters were healthy and 1 were failing.
 
 Classes: *live*, *near-real-time*, *scheduled*, *historical*, *static*, *simulated*. "Age" is how old the newest observation was when we last heard from the source. Full fields (endpoints, limits, licenses, caveats) are in the registry files and in the app under data sources.
 
@@ -62,10 +62,11 @@ Classes: *live*, *near-real-time*, *scheduled*, *historical*, *static*, *simulat
 | [Current weather at the city's centre](https://open-meteo.com/en/docs) | Open-Meteo | near-real-time | ok | 9 min | 134 ms | CC BY 4.0, non-commercial free tier | A weather model, not a station: readings are marked estimated. A city with its own weather service replaces this feed with one of the same … |
 | [Lightning strike density](https://nowcoast.noaa.gov/) | NOAA nowCOAST / OPC | near-real-time | ok | 24 min | 168 ms | US Government work, public domain | 8 km, 15 min density derived from NLDN and GLD360; metadata states it is appropriate for public distribution. The renderer smooths color ou… |
 
-## Baked into the city (5)
+## Baked into the city (6)
 
 | Source | Provider | License | Result | Limitations |
 |---|---|---|---|---|
+| [Curbs and Islands](https://data.sf.gov/d/emxt-b6yg) | San Francisco Public Works via DataSF | Public domain (PDDL) | 218 blocks and 75 islands beside Market, Valencia and Lombard streets | From working drawings, so some lines are missing or out of date. Used only along the three street walks; elsewhere, and where a c… |
 | [NAIP aerial photographs, 2024](https://planetarycomputer.microsoft.com/dataset/naip) | USDA via Microsoft Planetary Computer | Public domain | 174 photographs from 2024 cover every land tile | Colors roofs up to 60 m, confirms which LiDAR cells are plants, and covers the ground in the Photo view (2 m a pixel). Taller roo… |
 | [Parcels, active and retired](https://data.sf.gov/d/acdm-wktn) | City and County of San Francisco via Da… | Public domain (PDDL) | All 209 lots asked for were found | A project on several lots names only one; 20 are spread over their block and marked as estimates. |
 | [San Francisco Development Pipeline](https://data.sf.gov/d/6jgi-cpb4) | San Francisco Planning via DataSF | Public domain (CC0 1.0) | 2026 Q3: 1,920 records; 209 large new buildings drawn, 19 master plans listed | No finish dates and no height field: years are estimated from the stage, 185 heights are read from descriptions and 24 estimated.… |

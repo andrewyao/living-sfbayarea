@@ -27,13 +27,14 @@ export function walkNear(x: number, z: number, walks = WALKS): { walk: Walk; s: 
 
 /** A guided walk along one street, above the roofs of its cars or at eye level. */
 export class StreetWalk {
-  walk: Walk | null = null; s = 0; view: View = 'above'; playing = false; speed = 5; private length = 0; private way: 1 | -1 = 1; private yaw = 0; private look = { yaw: 0, pitch: 0 };
+  walk: Walk | null = null; s = 0; view: View = 'eye'; playing = false; speed = 5; private length = 0; private way: 1 | -1 = 1; private yaw = 0; private look = { yaw: 0, pitch: 0 };
   private at: Street = { x: 0, z: 0, h: 0, yaw: 0, pitch: 0, fov: 0 }; private card: HTMLElement | null = null; private slider: HTMLInputElement | null = null; private far: HTMLElement | null = null;
   constructor(private rig: CameraRig, private height: (x: number, z: number) => number, private root: HTMLElement) {}
 
   start(walk: Walk, s = 0) {
-    this.walk = walk; this.length = pathLength(walk.line); this.s = clamp(s, 0, this.length); this.view = 'above'; this.way = 1; this.look = { yaw: 0, pitch: 0 }; this.playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const v = VIEW.above; this.yaw = headingAt(walk.line, this.s, v.span); this.at = { ...pointAt(walk.line, this.s), h: v.h, yaw: this.yaw, pitch: v.pitch, fov: v.fov };
+    this.rig.leaveStreet(); // ends a walk already under way, which would otherwise take this one with it
+    this.walk = walk; this.length = pathLength(walk.line); this.s = clamp(s, 0, this.length); this.view = 'eye'; this.way = 1; this.look = { yaw: 0, pitch: 0 }; this.playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const v = VIEW[this.view]; this.yaw = headingAt(walk.line, this.s, v.span); this.at = { ...pointAt(walk.line, this.s), h: v.h, yaw: this.yaw, pitch: v.pitch, fov: v.fov };
     this.rig.enterStreet(this.at, {
       look: (dx, dy) => { this.look.yaw -= dx * 0.2; this.look.pitch = clamp(this.look.pitch + dy * 0.15, -50, 50); },
       step: (m) => { this.s = clamp(this.s + m * this.way, 0, this.length); this.pause(); },

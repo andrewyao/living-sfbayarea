@@ -14,7 +14,7 @@ bool cleared(vec3 at){ for(int i=0;i<16;i++){ if(float(i)>=uClearN) break; vec4 
 /** `nrm` is the way a surface faces for light, which for leaves is out from their clump. `leaf` is a place on a spray, across (-1 to 1)
  *  and along (-1 to 1, from its foot), and what is there: 0 wood, 1 a spray of leaves, 2 a solid mass of them, 3 twigs, 4 a palm frond. */
 const TREE_VERT = COMMON_VERT + /* glsl */ `${PLACE}
-attribute vec4 inst; attribute float kind; attribute vec3 nrm; attribute vec3 leaf; uniform float uLeaf; varying vec3 vW; varying vec3 vN; varying vec4 vT; varying vec3 vS; varying float vIn,vLeaves;
+attribute vec4 inst; attribute float kind; attribute vec3 nrm; attribute vec3 leaf; uniform float uLeaf; uniform vec3 uFine; varying float vFine; varying vec3 vW; varying vec3 vN; varying vec4 vT; varying vec3 vS; varying float vIn,vLeaves;
 void main(){
   vec4 I=inst*32767.; float r=hh(I.xyz*.01), H=I.w*.1, k=mod(kind,8.), falls=step(7.5,kind), rad=min(H*(.30+.14*r),6.4+max(H-20.,0.)*.12); vec3 p=position; vS=leaf;
   vIn=length(vec3(p.x,(p.y-.58)/.42,p.z)); if(leaf.z>1.5&&leaf.z<2.5) vIn=mix(.60,vIn*.90,leaf.y); ${'' /* a core under sprays is in their shade */}
@@ -24,24 +24,46 @@ void main(){
     float foot=k==1.?.27:k==4.?.24:.13+.10*fract(r*9.7), top=k==1.?1.02:1.; p.y=p.y<.16?p.y*foot/.16:foot+(p.y-.16)*(top-foot)/.84;
     rad*=k==1.?1.1:k==3.?.72:k==4.?1.12:1.;
   }
-  vLeaves=clamp(rad*.44,1.6,4.2); ${'' /* leaves stay about 0.7 m on a big tree and a small one */}
+  #ifdef FINE
+  vLeaves=clamp(rad*1.25,3.5,11.);
+  #else
+  vLeaves=clamp(rad*.44,1.6,4.2);
+  #endif
+  ${'' /* leaves stay about 0.7 m on a big tree and a small one */}
   float a=r*40.; mat2 R=mat2(cos(a),-sin(a),sin(a),cos(a)); p.xz=R*p.xz; vN=nrm; vN.xz=R*vN.xz; vec3 q=vec3(p.x*rad,p.y*H,p.z*rad); q.x+=sin(uTime*1.3+I.x*.02+I.z*.013)*.02*H*p.y*p.y;
   if(hh(I.zyx*.017)>uKeep||cleared((modelMatrix*vec4(I.xyz*.0625,1.)).xyz)) q*=0.;
+  vec2 at=(modelMatrix*vec4(I.xyz*.0625,1.)).xz; vFine=uFine.z>0.?1.-smoothstep(uFine.z-14.,uFine.z,distance(at,uFine.xy)):0.;
+  #ifdef FINE
+  if(vFine<=0.) q*=0.;
+  #else
+  if(vFine>=1.) q*=0.;
+  #endif
   vT=vec4(r,k,falls,p.y); vec4 w=modelMatrix*vec4(I.xyz*.0625+q,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
 /** How much of a spray is there: leaves in a loose round clump, forked twigs, or the blades of a frond. Far off, where one leaf is
  *  smaller than a pixel, the clump keeps its ragged outline and fills in. px is the width of a pixel on the spray. */
 const SPRAY = /* glsl */ `
+#ifdef FINE
+#define FRONDS 34.
+#else
+#define FRONDS 17.
+#endif
 float hs(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float spray(vec3 s,float r,float on,float px,float m){
   if(s.z<.5) return 1.;
   if(s.z<1.5){ vec2 g=s.xy*m+r*17.; g.x+=.5*mod(floor(g.y),2.); vec2 id=floor(g), f=fract(g)-.5; float h=hs(id), t=h*6.283; vec2 c=(id+.5-r*17.); c.x-=.5*mod(id.y,2.); c/=m;
-    f+=(vec2(h,fract(h*5.7))-.5)*.5; f*=.86+.5*fract(h*9.1); f=mat2(cos(t),-sin(t),sin(t),cos(t))*f; float e=px*m, lf=smoothstep(.5+e,.5-e,length(f*vec2(1.0,1.45))), there=step(length(c)+.34*fract(h*7.3),1.02)*step(fract(h*13.1),on);
+    f+=(vec2(h,fract(h*5.7))-.5)*.5; f*=.86+.5*fract(h*9.1); f=mat2(cos(t),-sin(t),sin(t),cos(t))*f; float e=px*m;
+    #ifdef FINE
+    float lf=smoothstep(e,-e,abs(f.x)-.27*(1.-4.*f.y*f.y)); ${'' /* close to, a leaf comes to a point */}
+    #else
+    float lf=smoothstep(.5+e,.5-e,length(f*vec2(1.0,1.45)));
+    #endif
+    float there=step(length(c)+.34*fract(h*7.3),1.02)*step(fract(h*13.1),on);
     float an=atan(s.y,s.x), blob=smoothstep(.86,.70,length(s.xy)+.13*sin(an*5.+r*40.)+.08*sin(an*9.+r*70.))*step(.25,on); return mix(lf*there,blob,smoothstep(.34,.75,e)); }
   if(s.z<2.5) return step(.3,on); 
   if(s.z<3.5){ float y=s.y*.5+.5, x=abs(s.x), w=max(px*.9,.022*(1.3-y)), a=smoothstep(w*1.7,w*.5,abs(s.x+.10*sin(y*5.+r*9.)*y));
     for(int i=0;i<4;i++){ float fi=float(i), y0=.10+.19*fi, sd=mod(fi,2.)*2.-1., l=.92-.14*fi, u=(y-y0)/.62; if(u>0.&&u<1.){ float cx=sd*l*pow(u,.8); a=max(a,smoothstep(w*1.5,w*.4,abs(s.x-cx)*.75)); float v=(u-.42)/.58; if(v>0.) a=max(a,smoothstep(w*1.2,w*.3,abs(s.x-(sd*l*.5+sd*v*l*.02))*.75)); } }
     return a*mix(1.,.62,smoothstep(.02,.10,px)); }
-  float y=s.y*.5+.5, x=abs(s.x), wide=sqrt(max(0.,sin(3.1416*min(1.,.10+y*.92)))), k=abs(fract((y-x*.22)*17.)-.5); return max(smoothstep(.10,.05,x),smoothstep(wide,wide-.12,x)*mix(smoothstep(.40,.26,k*(1.+.35*x)),.8,smoothstep(.02,.06,px)));
+  float y=s.y*.5+.5, x=abs(s.x), wide=sqrt(max(0.,sin(3.1416*min(1.,.10+y*.92)))), k=abs(fract((y-x*.22)*FRONDS)-.5); return max(smoothstep(.10,.05,x),smoothstep(wide,wide-.12,x)*mix(smoothstep(.40,.26,k*(1.+.35*x)),.8,smoothstep(.02,.06,px)));
 }
 float dith(){ return fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); }`;
 /** lit() with two shadow samples for its seven: leaves lie many deep over a pixel, and their own raggedness hides the difference. */
@@ -51,8 +73,14 @@ float leafShadow(vec3 wp,vec3 N){ if(uShadowOn<.5) return 1.; vec4 c=uShadowMat*
 vec3 litLeaf(vec3 alb,vec3 N,vec3 wp,float ao){ float ndl=max(dot(N,uSunDir),0.), sh=ndl>0.?leafShadow(wp,N)*cloudShadow(wp):0.;
   return alb*(uSunCol*ndl*sh+(mix(uGndCol,uSkyCol,N.y*.5+.5)+vec3(.10,.14,.24)*uMoon*max(dot(N,uMoonDir),0.))*ao+uFlash*vec3(1.6,1.7,2.1)); }`;
 const TREE_FRAG = COMMON_FRAG + SPRAY + LEAF_LIGHT + /* glsl */ `
-uniform float uA2C; varying vec3 vW; varying vec3 vN; varying vec4 vT; varying vec3 vS; varying float vIn,vLeaves;
+uniform float uA2C; varying float vFine; varying vec3 vW; varying vec3 vN; varying vec4 vT; varying vec3 vS; varying float vIn,vLeaves;
 void main(){
+  ${'' /* the two drawings of a tree share out its pixels where one gives way to the other */}
+  #ifdef FINE
+  if(dith()>=vFine) discard;
+  #else
+  if(dith()<vFine) discard;
+  #endif
   float r=vT.x, k=vT.y, on=vT.z>.5?uLeaf:1.; float a=spray(vS,r,on,max(length(dFdx(vS.xy)),length(dFdy(vS.xy))),vLeaves); if(a<.3||(uA2C<.5&&a<dith()*.8+.2)) discard;
   float r2=fract(r*13.7), r3=fract(r*31.3); if(k==1.) r3=.56+.33*r3; else if(k==4.) r3=.95; bool wood=vS.z<.5||(vS.z>2.5&&vS.z<3.5); vec3 N=normalize(vN); if(vS.z>1.5&&vS.z<2.5&&vS.y>.5&&abs(dot(N,normalize(cameraPosition-vW)))<.55*h21(floor(vN.xy*4.+vN.z*9.)+r*31.)) discard;
   ${'' /* a spray seen edge-on is a smear */}
@@ -64,6 +92,9 @@ void main(){
   ${'' /* each leaf its own green, lighter toward the outside, where the sun reaches new growth */}
   vec2 id=vS.xy*vLeaves+r*17.; id.x+=.5*mod(floor(id.y),2.); float px=length(dFdx(vW)); float tone=vS.z<1.5?hs(floor(id)+3.):h21(floor(vN.xz*5.+vN.y*7.)+r*77.); g*=mix(.92+.16*tone,.70+.60*tone,smoothstep(.7,.2,px)); g*=mix(.55,1.22,smoothstep(.55,1.10,vIn));
   if(wood) g=k==7.?vec3(.20,.165,.125):mix(vec3(.150,.120,.095),vec3(.215,.185,.155),r2);
+  #ifdef FINE
+  if(wood&&vS.z<.5) g*=k==7.?.72+.5*step(.22,fract(vW.y*3.2)):.55+.9*noise(vec2(atan(N.z,N.x)*.3,vW.y*.07+r)); ${'' /* bark: long ridges, or a palm's rings */}
+  #endif
   float ao=wood?.7:mix(.34,1.,smoothstep(.50,1.05,vIn))*mix(.62,1.,smoothstep(-.7,.5,N.y)); vec3 alb=mix(g,vec3(.86,.89,.93),uSnow*smoothstep(.1,.8,N.y)*.5);
   vec3 c=litLeaf(alb,N,vW,ao); if(!wood){ float back=pow(max(dot(normalize(vW-cameraPosition),uSunDir),0.),3.); c+=g*uSunCol*back*.35; }
   c+=vec3(1.,.72,.42)*alb*uLamps*.10*(1.-vT.w);
@@ -72,9 +103,13 @@ void main(){
 }`;
 const CLEAR = CITY.noTrees ?? [];
 export const treeUniforms = { uKeep: { value: 1 }, uA2C: { value: 1 }, uClear: { value: Array.from({ length: 16 }, (_, i) => new THREE.Vector4(...(CLEAR[i] ?? [0, 0, 0, 0]))) }, uClearN: { value: CLEAR.length } };
-export const treeMaterial = new THREE.ShaderMaterial({ uniforms: { ...U, ...treeUniforms }, vertexShader: TREE_VERT, fragmentShader: TREE_FRAG, alphaToCoverage: true, side: THREE.DoubleSide });
+/** Where a visitor on a street stands (x, z) and how far round them trees are drawn finely; no distance, no fine trees. */
+export const fineTrees = { value: new THREE.Vector3() };
+const treeLook = { uniforms: { ...U, ...treeUniforms, uFine: fineTrees }, vertexShader: TREE_VERT, fragmentShader: TREE_FRAG, alphaToCoverage: true, side: THREE.DoubleSide };
+export const treeMaterial = new THREE.ShaderMaterial(treeLook);
+export const fineTreeMaterial = new THREE.ShaderMaterial({ ...treeLook, defines: { FINE: 1 } });
 export const treeDepth = new THREE.ShaderMaterial({
-  uniforms: { ...U, ...treeUniforms }, vertexShader: TREE_VERT, colorWrite: false, side: THREE.DoubleSide,
+  uniforms: { ...U, ...treeUniforms, uFine: { value: new THREE.Vector3() } }, vertexShader: TREE_VERT, colorWrite: false, // shadows always come from the ordinary tree side: THREE.DoubleSide,
   fragmentShader: `precision highp float; uniform float uLeaf; varying vec4 vT; varying vec3 vS; varying float vLeaves; ${SPRAY} void main(){ if(spray(vS,vT.x,vT.z>.5?uLeaf:1.,.12,vLeaves)<.5) discard; }`,
 });
 
@@ -132,6 +167,38 @@ export function leafyGeometry(detail: number): THREE.BufferGeometry {
   });
   return g.done();
 }
+/** A trunk that spreads at the root and leans a little, in `parts` lengths. */
+function trunk(g: Growth, top: number, r: number, sides: number, parts: number, flare = 1.7) {
+  const at = (t: number): V3 => [Math.sin(t * 2.6) * 0.018, -0.04 + (top + 0.04) * t, Math.sin(t * 3.7 + 1) * 0.014], wide = (t: number) => r * (1 - 0.42 * t) * (1 + (flare - 1) * Math.exp(-t * 9));
+  for (let i = 0; i < parts; i++) g.limb(at(i / parts), at((i + 1) / parts), wide(i / parts), wide((i + 1) / parts), sides);
+}
+/** The trees a visitor on a street walks past, a unit tall like the rest: more and smaller sprays, and a trunk and boughs worth looking at. */
+export function fineLeafy(): THREE.BufferGeometry {
+  const g = new Growth(97), up = new THREE.Vector3(0, 1, 0); skin(g, 0.5); trunk(g, 0.42, 0.07, 9, 6);
+  CLUMPS.forEach(([x, y, z, R], c) => {
+    const to = crown(x * 0.8, y * 0.8, z * 0.8); g.limb([0.01, 0.24 + 0.02 * c, 0], to, 0.034, 0.012, 5);
+    for (let i = 0; i < 26; i++) {
+      const h = 1 - (2 * (i + 0.5)) / 26, t = i * 2.39996 + c * 1.7, s = Math.sqrt(1 - h * h), o = new THREE.Vector3(Math.cos(t) * s, h, Math.sin(t) * s), at = new THREE.Vector3(x, y, z).addScaledVector(o, R * (0.62 + 0.34 * g.rnd()));
+      if (CLUMPS.some(([X, Y, Z, Q], j) => j !== c && at.distanceTo(new THREE.Vector3(X, Y, Z)) < Q * 0.62)) continue;
+      const face = o.clone().add(new THREE.Vector3(g.rnd() - 0.5, g.rnd() - 0.5, g.rnd() - 0.5).multiplyScalar(1.5)).normalize(), across = face.clone().cross(up); if (across.lengthSq() < 0.01) across.set(1, 0, 0); across.normalize(); const along = across.clone().cross(face), S = 0.24 + 0.08 * g.rnd();
+      g.card(crown(at.x, at.y, at.z), across.multiplyScalar(S), along.multiply(new THREE.Vector3(1, 0.42, 1)).multiplyScalar(S), o.clone().lerp(at.clone().normalize(), 0.4).normalize().toArray(), 1);
+    }
+  });
+  return g.done();
+}
+export function fineBare(): THREE.BufferGeometry {
+  const g = new Growth(41), up = new THREE.Vector3(0, 1, 0), LIMBS = 8; trunk(g, 0.4, 0.07, 9, 6);
+  for (let i = 0; i < LIMBS; i++) {
+    const t = i * 2.39996 + 0.4, lean = i === LIMBS - 1 ? 0.1 : 0.44 + 0.16 * g.rnd(), y0 = 0.2 + 0.18 * (i / LIMBS), y1 = 0.56 + 0.18 * g.rnd() + (lean < 0.2 ? 0.1 : 0), mid: V3 = [Math.cos(t + 0.12) * lean * 0.55, y0 + (y1 - y0) * 0.45, Math.sin(t + 0.12) * lean * 0.55], b: V3 = [Math.cos(t) * lean, y1, Math.sin(t) * lean];
+    g.limb([0, y0, 0], mid, 0.034, 0.024, 6); g.limb(mid, b, 0.024, 0.011, 6);
+    for (let j = 0; j < 5; j++) {
+      const f = 0.2 + 0.8 * ((j + 1) / 5), s: V3 = [mid[0] + (b[0] - mid[0]) * f, mid[1] + (b[1] - mid[1]) * f, mid[2] + (b[2] - mid[2]) * f], v = t + (j - 2) * 0.95 + (g.rnd() - 0.5) * 0.5, out = 0.26 + 0.1 * g.rnd(), rise = 0.1 + 0.08 * g.rnd(), dir = new THREE.Vector3(Math.cos(v) * out, rise, Math.sin(v) * out);
+      g.limb(s, [s[0] + dir.x * 0.9, s[1] + dir.y * 0.9, s[2] + dir.z * 0.9], 0.010, 0.004, 4);
+      const side = dir.clone().cross(up).normalize().multiplyScalar(0.2), n = new THREE.Vector3(Math.cos(v) * 0.6, 0.8, Math.sin(v) * 0.6).normalize().toArray(), c: V3 = [s[0] + dir.x, s[1] + dir.y, s[2] + dir.z]; g.card(c, side, dir, n, 3); g.card(c, new THREE.Vector3(0, 0.1, 0), dir, n, 3);
+    }
+  }
+  return g.done();
+}
 /** The same tree with its leaves down: limbs that fork, ending in flat sprays of twigs. */
 export function bareGeometry(detail: number): THREE.BufferGeometry {
   const g = new Growth(41), limbs = [0, 4, 6][detail], forks = [0, 2, 3][detail], up = new THREE.Vector3(0, 1, 0);
@@ -149,7 +216,7 @@ export function bareGeometry(detail: number): THREE.BufferGeometry {
 }
 /** A palm: a slim trunk and fronds that arch out from its head, the lower ones hanging. */
 export function palmGeometry(detail: number): THREE.BufferGeometry {
-  const g = new Growth(23), N = [7, 11, 18][detail], parts = [1, 2, 3][detail], sides = detail ? 5 : 3; g.limb([0, -0.03, 0], [0, 0.84, 0], 0.115, 0.085, sides); if (detail) g.limb([0, 0.80, 0], [0, 0.875, 0], 0.15, 0.10, sides);
+  const g = new Growth(23), N = [7, 11, 18, 30][detail], parts = [1, 2, 3, 6][detail], sides = [3, 5, 5, 10][detail]; if (detail > 2) trunk(g, 0.84, 0.115, sides, 5, 1.35); else g.limb([0, -0.03, 0], [0, 0.84, 0], 0.115, 0.085, sides); if (detail) g.limb([0, 0.80, 0], [0, 0.875, 0], 0.15, 0.10, sides);
   for (let i = 0; i < N; i++) {
     const t = i * 2.39996, tier = i / (N - 1), lift = 0.17 * (1 - tier) + 0.015, sag = 0.10 + 0.17 * tier, L = 0.86 + 0.14 * g.rnd() - 0.2 * (1 - tier), cs = Math.cos(t), sn = Math.sin(t), wide = detail ? 0.17 : 0.24;
     const at = (f: number, x: number): V3 => [cs * L * f - sn * wide * x, 0.85 + lift * f * 1.7 - sag * f * f * 1.75 - Math.abs(x) * 0.012, sn * L * f + cs * wide * x], n: V3 = [cs * 0.5, 0.8, sn * 0.5];
@@ -158,6 +225,11 @@ export function palmGeometry(detail: number): THREE.BufferGeometry {
   return g.done();
 }
 
+/** The trees within r metres of a point, of the first `most` in a stand; x and z are measured from the middle of the stand's tile. */
+export function treesNear(s: Stand, most: number, x: number, z: number, r: number): Stand {
+  const ids: number[] = []; for (let i = 0; i < Math.min(most, s.kind.length); i++) if (Math.hypot(s.inst[i * 4] / 16 - x, s.inst[i * 4 + 2] / 16 - z) < r) ids.push(i);
+  const o = { inst: new Int16Array(ids.length * 4), kind: new Uint8Array(ids.length) }; ids.forEach((i, m) => { o.inst.set(s.inst.subarray(i * 4, i * 4 + 4), m * 4); o.kind[m] = s.kind[i]; }); return o;
+}
 export interface Stand { inst: Int16Array; kind: Uint8Array }
 /** Trees sorted by how they are drawn, each group in the order they came; those that drop their leaves have 8 added to their kind.
  *  Of the tall trees nobody has named, one in seven is taken for a pointed conifer. Every choice hangs on where a tree stands, so it is the same on every visit. */
