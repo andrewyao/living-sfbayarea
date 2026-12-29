@@ -10,5 +10,5 @@ beforeAll(() => { vi.stubGlobal('addEventListener', () => {}); vi.stubGlobal('No
 it('a second walk begins where the first was, without ending it by hand', () => {
   const rig = new CameraRig(node(), () => null, () => 0), walk = new StreetWalk(rig, () => 0, node()), to = (id: string, x: number): Walk => ({ id, name: id, from: 'a', to: 'b', line: [[x, 0], [x + 500, 0]] });
   walk.start(to('one', 0)); walk.start(to('two', 900), 50);
-  expect(walk.walk?.id).toBe('two'); expect(walk.playing).toBe(true); expect(rig.street?.x).toBe(950);
+  expect(walk.walk?.id).toBe('two'); expect(walk.playing).toBe(true); expect(rig.street?.x).toBe(950); expect(rig.low).toBe(true);
 });

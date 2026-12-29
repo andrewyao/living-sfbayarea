@@ -70,7 +70,7 @@ Google's 3D Tiles and Street View are not used: [their terms](https://cloud.goog
 
 ## Walk a street
 
-Open Places and pick Market, Valencia or Lombard Street to walk its length, from above the street or at eye level. The fronts you pass are drawn, not photographed: they do not show what a building really looks like. The ground follows a 31 m grid, so Lombard's crooked block is smoother than the real one.
+Press **Walk a street** in the toolbar, or G, and pick Market, Valencia or Lombard Street to walk its length. A walk begins at eye level; **Above** lifts it over the street. The fronts you pass are drawn, not photographed: they do not show what a building really looks like. The ground follows a 31 m grid, so Lombard's crooked block is smoother than the real one.
 
 The paths come from OpenStreetMap and go inside the page's script, because the published site is close to its host's limit on files. To change them, edit the list in `cities/sfbayarea/walks.py` and run:
 
