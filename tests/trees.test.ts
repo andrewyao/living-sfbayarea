@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bareGeometry, firGeometry, leafyGeometry, palmGeometry, splitTrees } from '../web/src/engine/trees.ts';
+import { bareGeometry, fineBare, fineLeafy, firGeometry, leafyGeometry, palmGeometry, splitTrees, treesNear } from '../web/src/engine/trees.ts';
 import { CITY } from '../shared/city.ts';
 
 const row = (n: number, height: number) => new Int16Array(Array.from({ length: n }, (_, i) => [i * 37 - 9000, 5, i * 91 - 12000, height]).flat());
@@ -37,5 +37,17 @@ describe('firGeometry', () => {
       for (let i = 0; i < p.count; i++) { const r = Math.hypot(p.getX(i), p.getZ(i)); top = Math.max(top, p.getY(i)); reach[p.getY(i) > 0.7 ? 1 : 0] = Math.max(reach[p.getY(i) > 0.7 ? 1 : 0], r); }
       expect(top).toBeCloseTo(1.02, 1); expect(reach[1]).toBeLessThan(reach[0] * 0.6); expect(p.count / 3).toBeLessThanOrEqual(most);
     }
+  });
+});
+
+describe('trees beside a visitor on a street', () => {
+  it.each([['leafy', fineLeafy], ['bare', fineBare], ['palm', () => palmGeometry(3)]] as const)('%s ones stand as tall and as wide as the ordinary tree they replace', (name, make) => {
+    const size = (g: ReturnType<typeof make>) => { const p = g.getAttribute('position'); let top = 0, wide = 0; for (let i = 0; i < p.count; i++) { top = Math.max(top, p.getY(i)); wide = Math.max(wide, Math.hypot(p.getX(i), p.getZ(i))); } return { top, wide, n: p.count / 3 }; };
+    const fine = size(make()), plain = size({ leafy: leafyGeometry, bare: bareGeometry, palm: palmGeometry }[name](2));
+    expect(Math.abs(fine.top - plain.top)).toBeLessThan(0.1); expect(Math.abs(fine.wide - plain.wide)).toBeLessThan(0.15); expect(fine.n).toBeGreaterThan(plain.n * 1.5); expect(fine.n).toBeLessThan(1000);
+  });
+  it('are only those close by, and only those the ordinary mesh was drawing', () => {
+    const s = { inst: new Int16Array([0, 0, 0, 90, 16 * 50, 0, 0, 80, 16 * 200, 0, 0, 70, 16, 0, 16, 60]), kind: new Uint8Array([1, 2, 3, 4]) };
+    expect([...treesNear(s, 4, 0, 0, 80).kind]).toEqual([1, 2, 4]); expect([...treesNear(s, 3, 0, 0, 80).kind]).toEqual([1, 2]); expect([...treesNear(s, 4, 200, 0, 80).inst]).toEqual([3200, 0, 0, 70]);
   });
 });
