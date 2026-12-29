@@ -167,5 +167,5 @@ const showcase = new Showcase({
 en.onFrame.push((dt) => { if (showcase.on) showcase.tick(dt); });
 app.onTour = showcase.available ? () => { if (showcase.on) { showcase.stop(); return; } app.close(); app.setAmbient(false); document.querySelector('.card:not(.sc)')?.remove(); summerOn = (CITY.showcase?.preview ?? null) === 'summer'; document.body.classList.add('touring'); showcase.start(); } : null;
 const walk = new StreetWalk(en.rig, (x, z) => en.city.height(x, z), app.root); app.walk = walk; const cars = isPhone() ? new Cars(en, 150, 40) : new Cars(en, 300, 160);
-en.onFrame.push((dt) => { walk.tick(dt); const s = en.rig.street; cars.update(dt, walk.walk && s && layer('traffic').on ? { x: s.x, z: s.z, line: walk.walk.line, low: en.rig.low } : null); });
+en.onFrame.push((dt) => { walk.tick(dt); U.uWalk.value = walk.walk ? 1 : 0; const s = en.rig.street; cars.update(dt, walk.walk && s && layer('traffic').on ? { x: s.x, z: s.z, line: walk.walk.line, low: en.rig.low } : null); });
 en.start(); (window as any).lb = { e: en, U, live, fleet, world, app, clock, labels, weather, showcase, walk, cars };

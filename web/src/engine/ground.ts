@@ -27,7 +27,7 @@ void main(){ vec4 A=floor(attr*255.+.5); vec4 w=modelMatrix*vec4(pos4.xyz,1.); v
 
 const FRAG = COMMON_FRAG + /* glsl */ `
 varying vec3 vW; varying float vAlong; varying float vMat; varying float vW8; varying float vInfo; varying float vAcross; varying vec2 vL;
-uniform vec3 uPal[${PAL.length}]; uniform float uMode,uCarNear; uniform vec2 uFarO; uniform float uMaskLo;
+uniform vec3 uPal[${PAL.length}]; uniform float uMode,uCarNear,uWalk; uniform vec2 uFarO; uniform float uMaskLo;
 ${PHOTO_FRAG}
 ${'' /* runway axes from city.json thresholds (x, z of each end); markings measure from them, not from the baked ribbon */}
 uniform vec4 uRwy[8]; uniform float uRwyN, uRwyHW;
@@ -66,7 +66,7 @@ void main(){
       if(k>5.5&&k<6.5) a=1.;
       a*=vis*(.72+.2*noise(vW.xz*1.7)); if(a<.04) discard; alb=mix(alb,yel?vec3(.86,.66,.2):vec3(.93,.91,.86),a);
     } else if(m>=30&&m<=32){
-      float qx=uCarNear>1.?length(vec2(dFdx(d),dFdy(d))):px, vis=smoothstep(1.3,.25,qx), dash=uCarNear>1.?mix(step(.6,fract(vAlong/12.)),.4,smoothstep(2.,6.,px)):step(.6,fract(vAlong/12.)); aa=qx*.9; vec3 wl=vec3(.93,.91,.86), yl=vec3(.86,.66,.2);
+      float qx=uWalk>.5?length(vec2(dFdx(d),dFdy(d))):px, vis=smoothstep(1.3,.25,qx), dash=uWalk>.5?mix(step(.6,fract(vAlong/12.)),.4,smoothstep(2.,6.,px)):step(.6,fract(vAlong/12.)); aa=qx*.9; vec3 wl=vec3(.93,.91,.86), yl=vec3(.86,.66,.2);
       float lw=(hw*2.-(m==32?2.4:m==31?1.6:2.))/max(n,1.);
       if(n>1.5&&vInfo<63.5){ for(float k=1.;k<n;k++){ float c=-lw*n*.5+lw*k; bool ctr=one<.5&&abs(k-floor(n*.5))<.1; if(ctr) alb=mix(alb,yl,(band(d,c-.16,.05,aa)+band(d,c+.16,.05,aa))*.8*vis*step(30.5,float(m)+.6)); else alb=mix(alb,wl,band(d,c,.07,aa)*dash*.75*vis); } }
       if(m>=31&&vInfo<63.5) alb=mix(alb,wl,band(abs(d),hw-.55,.07,aa)*.5*vis);
@@ -93,10 +93,11 @@ void main(){
     if(m==39) alb=mix(vec3(.52,.36,.31),vec3(.45),.35);
   }
   ${'' /* down on a street, tracks laid in the road are two rails and the road shows between them */}
-  if(m==35&&vInfo>.5&&uCarNear>1.){ if(abs(abs(vAcross*1.5)-.72)>.05+min(px*.5,.12)) discard; alb=vec3(.30,.30,.31); road=.5; }
+  if(m==35&&vInfo>.5&&uWalk>.5){ if(abs(abs(vAcross*1.5)-.72)>.05+min(px*.5,.12)) discard; alb=vec3(.30,.30,.31); road=.5; }
   else if(m==35){ road=.3; float vis=smoothstep(1.4,.3,px); float tie=step(.55,fract(vAlong/1.6)); float ra=band(abs(vAcross*1.5),.72,.06,px*.6); alb=mix(mix(alb,vec3(.50,.46,.40),.5),mix(vec3(.52,.47,.41)*(.75+.35*tie),vec3(.40,.38,.37),ra),vis); }
   ${'' /* the aerial photograph (photo.ts), where there is one; walls keep their colour */}
-  if(uPhotoOn>.001){ vec4 ph=photoAt(vW.xz); alb=mix(alb,ph.rgb,ph.a*step(.4,abs(N.y))); }
+  ${'' /* on a street walk the road stays as drawn: a photograph from the air is a blur there, and hides the lines */}
+  if(uPhotoOn>.001&&!(uWalk>.5&&(m>=27&&m<=32||m==35||m==39))){ vec4 ph=photoAt(vW.xz); alb=mix(alb,ph.rgb,ph.a*step(.4,abs(N.y))); }
   ${'' /* winter */}
   float plow=road>.5?mix(.55,.12,smoothstep(28.5,31.5,float(m))):1.; float sn=uSnow*plow*smoothstep(.2,.75,N.y)*(.72+.28*smoothstep(.2,.7,rough)); if(m==26||m==37) sn*=.15;
   alb=mix(alb,vec3(.86,.88,.92),clamp(sn,0.,1.)); alb*=1.-.34*uWet*(1.-sn)*(road>.5||!veg?1.:.45);
@@ -108,7 +109,7 @@ void main(){
     ${'' /* arterials carry the light; side streets are dim; paths in parks are dark */}
     float far=smoothstep(1.,6.,px), lum=mix(q,.24,far), k=m==28?0.:m==29?.13:m==30?.56:m==31?.98:m==39?.6:1.;
     ${'' /* the filled road between mapped curbs is lit evenly, and on a street walk the lanes fade into it */}
-    float even=vInfo>239.&&vInfo<241.?1.:uCarNear>1.&&(m==30||m==31)?smoothstep(.45,1.,abs(vAcross)):0.; lum=mix(lum,.24,even); k=mix(k,.56,even); if(m==30&&vInfo>240.5){ lum=.45; k=.56; }
+    float even=vInfo>239.&&vInfo<241.?1.:uWalk>.5&&(m==30||m==31)?smoothstep(.45,1.,abs(vAcross)):0.; lum=mix(lum,.24,even); k=mix(k,.56,even); if(m==30&&vInfo>240.5){ lum=.45; k=.56; }
     vec3 lc=m==32?vec3(1.,.70,.40):mix(vec3(1.,.62,.30),vec3(1.,.83,.60),smoothstep(.35,.65,noise(vW.xz*.0006+.37)));
     emit+=lc*lum*k*uLamps*.8*(alb+.12);
   } else if(uLamps>.01&&(m==27||m==16||m==17||m==19||m==20||m==11)) emit+=vec3(1.,.75,.5)*alb*uLamps*(m==19?.22:m==27?.09:.045);
