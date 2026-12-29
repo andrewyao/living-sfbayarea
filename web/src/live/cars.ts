@@ -141,6 +141,8 @@ export class Traffic {
 /** Metres of a strip that lie within r of a point, to the nearest few. */
 function within(q: Strip, x: number, z: number, r: number) { let n = 0; for (let i = 1; i < q.s.length; i++) if (Math.hypot((q.x[i] + q.x[i - 1]) / 2 - x, (q.z[i] + q.z[i - 1]) / 2 - z) < r) n += q.s[i] - q.s[i - 1]; return n; }
 
+/** Metres the road lies above the ground (DRAWN in tools/bake/bake.py). */
+const LAID = 0.05;
 /** Metres within which a car is drawn in full. */
 const DETAIL = 55;
 /** Draws the cars round a visitor on a street, and takes the painted ones off the road there. */
@@ -164,7 +166,7 @@ export class Cars {
     const plain = Math.hypot(c.x - this.near.x, c.z - this.near.z) > DETAIL, k = kind + (parked ? ' parked' : '') + (plain ? ' plain' : ''); let b = this.batch.get(k); if (!b) this.batch.set(k, (b = new Batch(carGeometry(kind, parked, plain), false, this.group, (o) => this.en.casters.push(o))));
     // it tips with the ground under its wheels, and rides high enough that a crest does not swallow one
     const h = CAR_LENGTH[kind] * 0.31, G = this.en.city, at = (u: number, v: number) => G.surface(c.x + c.dx * h * u - c.dz * 0.8 * v, c.z + c.dz * h * u + c.dx * 0.8 * v), fl = at(1, -1), fr = at(1, 1), bl = at(-1, -1), br = at(-1, 1);
-    const mid = (fl + fr + bl + br) / 4, nose = (fl + fr - bl - br) / 4, roll = (fr + br - fl - bl) / 4, y = mid + Math.max(Math.abs(fl + br - fr - bl) / 4, G.surface(c.x, c.z) - mid - 0.12);
+    const mid = (fl + fr + bl + br) / 4, nose = (fl + fr - bl - br) / 4, roll = (fr + br - fl - bl) / 4, y = mid + Math.max(Math.abs(fl + br - fr - bl) / 4, G.surface(c.x, c.z) - mid - 0.12) + LAID;
     this.f.set(c.dx * h, nose, c.dz * h).normalize(); this.side.set(-c.dz * 0.8, roll, c.dx * 0.8).normalize(); this.up.crossVectors(this.side, this.f).normalize(); this.side.crossVectors(this.f, this.up); this.m.makeBasis(this.side, this.up, this.f.negate()).setPosition(c.x, y, c.z); b.add(this.m, COLOURS[colour], colour, 0);
   }
 }

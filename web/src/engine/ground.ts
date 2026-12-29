@@ -55,11 +55,19 @@ void main(){
   if(m>=28&&m<=34||m==39){
     road=1.; float ax=abs(vAcross), hw=vW8*.5, d=vAcross*hw, aa=px*.9; float n=floor(mod(vInfo,16.)+.5), one=step(15.5,mod(vInfo,32.));
     alb*=.94+.1*noise(vW.xz*.021);
-    if(m>=30&&m<=32){
+    ${'' /* paint of its own along a stroke (tools/bake/markings.py), clear of which the road shows */}
+    if(m==30&&vInfo>240.5){
+      float vis=smoothstep(1.3,.25,px), k=floor(vInfo+.5)-241., a=k<.5||k>1.5&&k<2.5?band(d,0.,.06,aa):k<1.5?band(ax*hw,.16,.05,aa):0.;
+      if(k>1.5&&k<2.5) a*=step(.6,fract(vAlong/12.));
+      if(k>2.5&&k<4.5) a=1.-smoothstep(.3,.3+aa,abs(fract(vAlong/1.2)-.5)*1.2);
+      if(k>3.5&&k<5.5) a=max(a,band(ax*hw,hw-.16,.14,aa));
+      if(k>5.5) a=1.;
+      a*=vis*(.72+.2*noise(vW.xz*1.7)); if(a<.04) discard; alb=mix(alb,k>.5&&k<1.5?vec3(.86,.66,.2):vec3(.93,.91,.86),a);
+    } else if(m>=30&&m<=32){
       float vis=smoothstep(1.3,.25,px), dash=step(.6,fract(vAlong/12.)); vec3 wl=vec3(.93,.91,.86), yl=vec3(.86,.66,.2);
       float lw=(hw*2.-(m==32?2.4:m==31?1.6:2.))/max(n,1.);
-      if(n>1.5){ for(float k=1.;k<n;k++){ float c=-lw*n*.5+lw*k; bool ctr=one<.5&&abs(k-floor(n*.5))<.1; if(ctr) alb=mix(alb,yl,(band(d,c-.16,.05,aa)+band(d,c+.16,.05,aa))*.8*vis*step(30.5,float(m)+.6)); else alb=mix(alb,wl,band(d,c,.07,aa)*dash*.75*vis); } }
-      if(m>=31) alb=mix(alb,wl,band(abs(d),hw-.55,.07,aa)*.5*vis);
+      if(n>1.5&&vInfo<63.5){ for(float k=1.;k<n;k++){ float c=-lw*n*.5+lw*k; bool ctr=one<.5&&abs(k-floor(n*.5))<.1; if(ctr) alb=mix(alb,yl,(band(d,c-.16,.05,aa)+band(d,c+.16,.05,aa))*.8*vis*step(30.5,float(m)+.6)); else alb=mix(alb,wl,band(d,c,.07,aa)*dash*.75*vis); } }
+      if(m>=31&&vInfo<63.5) alb=mix(alb,wl,band(abs(d),hw-.55,.07,aa)*.5*vis);
     } else if(m==33){
       vec3 R=uRwyN>.5?rwyAt(vW.xz):vec3(-1.); float vis=smoothstep(6.,1.,px);
       if(R.x>=0.&&abs(R.y)<uRwyHW+8.){
@@ -98,7 +106,7 @@ void main(){
     ${'' /* arterials carry the light; side streets are dim; paths in parks are dark */}
     float far=smoothstep(1.,6.,px), lum=mix(q,.24,far), k=m==28?0.:m==29?.13:m==30?.56:m==31?.98:m==39?.6:1.;
     ${'' /* the filled road between mapped curbs is lit evenly, and on a street walk the lanes fade into it */}
-    float even=vInfo>239.&&vInfo<241.?1.:uCarNear>1.&&(m==30||m==31)?smoothstep(.45,1.,abs(vAcross)):0.; lum=mix(lum,.24,even); k=mix(k,.56,even);
+    float even=vInfo>239.&&vInfo<241.?1.:uCarNear>1.&&(m==30||m==31)?smoothstep(.45,1.,abs(vAcross)):0.; lum=mix(lum,.24,even); k=mix(k,.56,even); if(m==30&&vInfo>240.5){ lum=.45; k=.56; }
     vec3 lc=m==32?vec3(1.,.70,.40):mix(vec3(1.,.62,.30),vec3(1.,.83,.60),smoothstep(.35,.65,noise(vW.xz*.0006+.37)));
     emit+=lc*lum*k*uLamps*.8*(alb+.12);
   } else if(uLamps>.01&&(m==27||m==16||m==17||m==19||m==20||m==11)) emit+=vec3(1.,.75,.5)*alb*uLamps*(m==19?.22:m==27?.09:.045);

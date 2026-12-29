@@ -12,12 +12,13 @@ def split(cells):
     return shapely.polygons(np.stack([c[:, [0, 1, 2, 0]], c[:, [0, 2, 3, 0]]], 1).reshape(-1, 4, 2))
 
 
-def surface(HG, gx0, gn0, cell):
-    """The height of the ground as drawn: flat across each triangle of a cell, where interpolating the four corners would curve."""
+def surface(HG, gx0, gn0, cell, over=0.0):
+    """The height of the ground as drawn: flat across each triangle of a cell, where interpolating the four corners would curve.
+    over: how far above it to lie; a tile rounds heights to 1/16 m, which could put a road just under the ground."""
     def z(x, n):
         fx = np.clip((np.asarray(x, float) - gx0) / cell, 0, HG.shape[1] - 1.001); fn = np.clip((np.asarray(n, float) - gn0) / cell, 0, HG.shape[0] - 1.001)
         i, j = fx.astype(int), fn.astype(int); a, b = fx - i, fn - j; sw, se, nw, ne = HG[j, i], HG[j, i + 1], HG[j + 1, i], HG[j + 1, i + 1]
-        return np.where(a + b > 1, ne + (nw - ne) * (1 - a) + (se - ne) * (1 - b), sw + (se - sw) * a + (nw - sw) * b)
+        return over + np.where(a + b > 1, ne + (nw - ne) * (1 - a) + (se - ne) * (1 - b), sw + (se - sw) * a + (nw - sw) * b)
     return z
 
 

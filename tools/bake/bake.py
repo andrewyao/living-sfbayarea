@@ -23,6 +23,7 @@ sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from geo import *
 from blend import make_style, clear_of, seat, hag_window, canopy_peaks, without_near, roof_height
 from bridges import Bridges, Road
+from markings import Markings, PAINTED, Way
 from curbs import Curbs, seat as seat_road, split, surface
 import facade, parts, roofs, trees
 
@@ -146,8 +147,10 @@ for g, c, link, br, tn, ly, name, ln, ow, svc, ref, sw, hw, ms, lit in L['road']
     ROADS.append((g, c, MAT[mat], w, br, lyr, one, n, name, link, lit))
 rd_tree = STRtree([r[0] for r in ROADS])
 # streets whose curbs are mapped (bake.json "curbs"): there the road and sidewalk take their real width
-CURBS = Curbs.open(CITY_DIR, BAKE['curbs'], [r[0] for r in ROADS if 2 <= r[1] <= 5 and not r[4]]) if BAKE.get('curbs') else None
-DRAWN = surface(HG, GX0, GN0, CELL)
+CURBS = Curbs.open(CITY_DIR, BAKE['curbs'], [r[0] for r in ROADS if 1 <= r[1] <= 5 and not r[4]]) if BAKE.get('curbs') else None
+PAINT = Markings.open_file(CITY_DIR, BAKE['markings'], CURBS, [Way(r[0], r[1], r[3], min(r[7], 15), r[6], r[8] or '') for r in ROADS if 1 <= r[1] <= 5 and not r[4] and not r[9] and r[0].intersects(CURBS.zone)]) if CURBS and BAKE.get('markings') else None
+if PAINT: pt_tree = STRtree([k.line for k in PAINT.strokes]); log('painted', len(PAINT.strokes))
+DRAWN = surface(HG, GX0, GN0, CELL, 0.05)      # live/cars.ts stands its cars as high
 # the streets a house can face: no motorway, ramp, bridge, drive or path
 STREET = facade.Street([r[0] for r in ROADS if 2 <= r[1] <= 5 and not r[4] and not r[9]])
 SHAPES = facade.Shapes.read(BAKE.get('facade'))
@@ -238,7 +241,7 @@ def ribbon(mesh, c, w, mat, z, info=0, cap=True, along0=0.0, skirt=0.0, skmat=No
     if len(c) < 2: return
     d = np.diff(c, axis=0); ln = np.hypot(d[:, 0], d[:, 1]); ok = ln > 0.02
     if not ok.all():
-        keep = np.concatenate([[True], ok]); c, z = c[keep], z[keep]
+        keep = np.concatenate([[True], ok]); c, z = c[keep], None if z is None else z[keep]
         if len(c) < 2: return
         d = np.diff(c, axis=0); ln = np.hypot(d[:, 0], d[:, 1])
     u = d / ln[:, None]; nrm = np.column_stack([-u[:, 1], u[:, 0]]); a = np.vstack([nrm[:1], nrm]); b = np.vstack([nrm, nrm[-1:]])
@@ -353,8 +356,11 @@ def ground_tile(tx, ty):
     lies = {k: DRAWN if curbed and CURBS.zone.intersects(ROADS[k][0]) else None for k in surf}
     def pieces(k):
         g = ROADS[k][0]
-        for p in clip_lines(g, bx.buffer(0.01)):
-            c = densify(shapely.get_coordinates(p)[:, :2], 4 if lies[k] else 24); s0 = float(shapely.line_locate_point(g, shapely.points(c[0]))); yield c, s0
+        # where the lines are strokes of their own the road says so, and draws none
+        own = PAINT is not None and lies[k] is not None and 1 <= ROADS[k][1] <= 5 and not ROADS[k][9]
+        for q, flag in ((g.difference(CURBS.zone), 0), (g.intersection(CURBS.zone), PAINTED)) if own else ((g, 0),):
+            for p in clip_lines(q, bx.buffer(0.01)):
+                c = densify(shapely.get_coordinates(p)[:, :2], 4 if lies[k] else 24); s0 = float(shapely.line_locate_point(g, shapely.points(c[0]))); yield c, s0, flag
     P = {k: list(pieces(k)) for k in surf}
     for k in surf:
         _, cl, mat, w, _, _, one, nl, _, link, _ = ROADS[k]
@@ -362,7 +368,7 @@ def ground_tile(tx, ty):
             if lies[k]:
                 for p in clip_lines(ROADS[k][0].difference(CURBS.zone), bx.buffer(0.01)): c = densify(shapely.get_coordinates(p)[:, :2], 4); ribbon(ov_, c, w + (3.6 if cl < 5 else 2.6), MAT['sidewalk'], None, lie=DRAWN)
                 continue
-            for c, s0 in P[k]: ribbon(ov_, c, w + (3.6 if cl < 5 else 2.6), MAT['sidewalk'], height(c[:, 0], c[:, 1]))
+            for c, *_ in P[k]: ribbon(ov_, c, w + (3.6 if cl < 5 else 2.6), MAT['sidewalk'], height(c[:, 0], c[:, 1]))
     laid = not curbed
     def lay():
         tri = split(cells); tt = STRtree(tri)
@@ -371,9 +377,15 @@ def ground_tile(tx, ty):
         _, cl, mat, w, _, _, one, nl, _, link, _ = ROADS[k]; info = min(nl, 15) | (16 if one else 0) | (32 if link else 0)
         # paths first, then the pavement over them, then the lanes
         if not laid and cl < 7: lay(); laid = True
-        for c, s0 in P[k]: ribbon(ov_, c, w, mat, height(c[:, 0], c[:, 1]), info, along0=s0, lie=lies[k])
+        # a trunk road between curbs is a street like any other (US 101 on Lombard)
+        for c, s0, own in P[k]: ribbon(ov_, c, w, MAT['avenue'] if own and cl == 1 else mat, height(c[:, 0], c[:, 1]), info + own, along0=s0, lie=lies[k])
     if not laid: lay()
     if curbed: tri = split(cells); drape(ov_, shapely.intersection(CURBS.islands, bx), tri, STRtree(tri), MAT['sidewalk'], DRAWN)
+    for k in sorted(pt_tree.query(bx, predicate='intersects')) if PAINT and curbed else ():
+        q = PAINT.strokes[k]; first = len(ov_.a)
+        for p in clip_lines(q.line, bx): c = densify(shapely.get_coordinates(p)[:, :2], 4); ribbon(ov_, c, q.w, MAT['street'], None, q.paint, cap=False, along0=float(q.line.project(shapely.Point(c[0]))), lie=DRAWN)
+        # the page knows a road by its edges, 0 and 255 across; paint must not be taken for one
+        for a in ov_.a[first:]: a[:, 1] = np.clip(a[:, 1], 1, 254)
     for k in rn_tree.query(bx.buffer(40), predicate='intersects'):
         g, kd, w = RUN[k]
         if kd == 'taxiway':

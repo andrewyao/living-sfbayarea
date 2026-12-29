@@ -73,6 +73,12 @@ describe('mapped curbs', () => {
     for (const c of cars) { const d = Math.abs(c.z); expect(d).toBeGreaterThan(road.w / 2); expect(d + 0.95).toBeLessThan(12.1); expect(d).toBeGreaterThan(10); }
   });
 });
+describe('paint on the road', () => {
+  // a stroke and a road as the bake writes them: a road's edges are 0 and 255 across, a stroke's never are
+  const ribbon = (lo: number, hi: number, info: number) => { const p: number[] = [], a: number[] = []; for (let i = 0; i < 4; i++) for (const e of [-1, 1]) { p.push(i * 640, 0, e * 40, i * 160); a.push(30, e < 0 ? lo : hi, 20, info); } return roadStrips(new Int16Array(p), new Uint8Array(a), 0, 0); };
+  it('is not taken for a road', () => expect(ribbon(1, 254, 241)).toHaveLength(0));
+  it('leaves the road under it its lanes', () => { const [q] = ribbon(0, 255, 64 + 16 + 3); expect(q.lanes).toBe(3); expect(q.one).toBe(true); expect(q.link).toBe(false); });
+});
 describe('roadStrips', () => {
   it('reads the middle, width and lanes of each road, and tells one ribbon from the next', () => {
     const p: number[] = [], a: number[] = [], add = (x: number, z: number, s: number, side: number, info: number) => { p.push(x * 16, 0, z * 16, s * 4); a.push(31, side, 32, info); };
