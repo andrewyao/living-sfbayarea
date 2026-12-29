@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { along, CLEAR, laneAt, parkCars, SHUT, Traffic, wayOf, type Walker } from '../web/src/live/cars.ts';
-import { roadStrips, type Strip } from '../web/src/engine/tiles.ts';
+import { pavement, roadStrips, type Strip } from '../web/src/engine/tiles.ts';
 import { nearestOn, type Line } from '../web/src/engine/path.ts';
 
 const strip = (pts: [number, number][], o: Partial<Strip> = {}): Strip => {
@@ -34,6 +34,12 @@ describe('cars round a visitor on a street', () => {
       for (const c of t.cars) { expect(Math.hypot(c.x - w.x, c.z - w.z)).toBeGreaterThanOrEqual(CLEAR); for (const o of t.cars) if (o !== c && o.on === c.on && o.lane === c.lane) expect(Math.abs(o.s - c.s)).toBeGreaterThan(4.5); }
     });
   });
+  it('take turns where two roads run into one', () => {
+    for (let seed = 1; seed < 9; seed++) {
+      const fork = [strip([[-200, 20], [0, 0]], { one: true }), strip([[-200, -20], [0, 0]], { one: true }), strip([[0, 0], [250, 0]], { one: true })], t = new Traffic(dice(seed)), line: Line = [[-200, 90], [200, 90]]; t.setRoads(fork, line);
+      for (let i = 0; i < 1200; i++) { t.step(1 / 30, { x: 0, z: 90, line, low: false }, 260, 1, 80); for (const c of t.cars) for (const o of t.cars) if (o !== c && o.on === c.on && o.lane === c.lane) expect(Math.abs(o.s - c.s)).toBeGreaterThan(4.5); }
+    }
+  });
   it('thin out in the small hours, and go when the walk ends', () => {
     const busy = run(AVENUE, false, 1, () => {}), quiet = new Traffic(dice()); quiet.setRoads(ROADS, AVENUE); quiet.step(1 / 30, { x: 0, z: 0, line: AVENUE, low: false }, 250, 0.1, 80);
     expect(quiet.cars.length).toBeLessThan(busy.cars.length / 3); busy.clear(); expect(busy.cars).toEqual([]);
@@ -57,6 +63,16 @@ describe('parked cars', () => {
   it('are the same ones every time', () => { expect(parkCars(ROADS, 0, 0, 260)).toEqual(parked); });
 });
 
+describe('mapped curbs', () => {
+  // a road surface 24 m wide beside x = 0..200, as the bake writes it
+  const P = new Int16Array([0, 0, -12, 0, 200, 0, -12, 0, 200, 0, 12, 0, 0, 0, 12, 0].map((v, i) => (i % 4 === 3 ? 0 : v * 16))), A = new Uint8Array([0, 1, 2, 3].flatMap(() => [30, 128, 0, 240])), on = pavement(P, A, [0, 1, 2, 0, 2, 3], 0, 0)!;
+  it('tell road from sidewalk', () => { expect(on(100, 11.5)).toBe(true); expect(on(100, -11.5)).toBe(true); expect(on(100, 12.5)).toBe(false); expect(on(-3, 0)).toBe(false); });
+  it('are absent from a tile with none', () => expect(pavement(P, new Uint8Array([0, 1, 2, 3].flatMap(() => [30, 128, 0, 2])), [0, 1, 2, 0, 2, 3], 0, 0)).toBeNull());
+  it('are where cars park', () => {
+    const road = strip([[0, 0], [200, 0]]), walk: Line = [[0, 0], [200, 0]], cars = parkCars([road], 100, 0, 200, walk, on); expect(cars.length).toBeGreaterThan(5);
+    for (const c of cars) { const d = Math.abs(c.z); expect(d).toBeGreaterThan(road.w / 2); expect(d + 0.95).toBeLessThan(12.1); expect(d).toBeGreaterThan(10); }
+  });
+});
 describe('roadStrips', () => {
   it('reads the middle, width and lanes of each road, and tells one ribbon from the next', () => {
     const p: number[] = [], a: number[] = [], add = (x: number, z: number, s: number, side: number, info: number) => { p.push(x * 16, 0, z * 16, s * 4); a.push(31, side, 32, info); };
