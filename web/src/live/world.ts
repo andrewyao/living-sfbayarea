@@ -96,7 +96,7 @@ export class World {
     const M = new THREE.Matrix4(); this.beamList.slice(0, 160).forEach((b, i) => { M.makeScale(b.r, b.h, b.r).setPosition(b.x, b.y, b.z); this.beams.setMatrixAt(i, M); this.beams.setColorAt(i, b.c); }); this.beams.count = Math.min(160, this.beamList.length); this.beams.instanceMatrix.needsUpdate = true; if (this.beams.instanceColor) this.beams.instanceColor.needsUpdate = true;
     this.order = [...this.marks.values()].sort((a, b) => b.state - a.state);
   }
-  update(dt: number) {
+  update(dt: number) { this.group.visible = !this.en.rig.low; /* a map's pins, not a street's */
     if (this.dirty) this.rebuild(); const bikesOn = LAYERS.find((l) => l.id === 'bikes')?.on ?? false; this.docks.update(this.en.mpp, bikesOn); const dotW = this.docks.dotWeight(this.en.mpp); const mpp = this.en.mpp, fr = this.en.frustum, p = new THREE.Vector3(), cam = this.en.rig.cam, W = this.en.canvas.clientWidth, H = this.en.canvas.clientHeight; this.mat.uniforms.uRes.value.set(W, H);
     const take = (g: THREE.InstancedBufferGeometry) => ({ A: g.getAttribute('iPos') as THREE.InstancedBufferAttribute, B: g.getAttribute('iCol') as THREE.InstancedBufferAttribute, I: g.getAttribute('iInf') as THREE.InstancedBufferAttribute });
     const F = take(this.geo), G = take(this.geoG); const sp = this.stem.geometry.getAttribute('position') as THREE.BufferAttribute, sc = this.stem.geometry.getAttribute('col') as THREE.BufferAttribute; let n = 0, ng = 0; this.shown.length = 0; const occ = new Map<number, Mark>();

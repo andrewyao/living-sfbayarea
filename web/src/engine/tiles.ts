@@ -17,7 +17,7 @@ export interface CityMeta {
 }
 interface Grid { gw: number; gh: number; cell: number }
 type Decoded = { head: any; s: Sections; bytes: number };
-interface Tile { key: string; kind: string; tx: number; ty: number; cx: number; cz: number; state: 0 | 1 | 2 | 3; objs: THREE.Object3D[]; used: number; info?: Int16Array; names?: string[]; bytes: number; wantT: number; fails: number }
+interface Tile { key: string; kind: string; tx: number; ty: number; cx: number; cz: number; state: 0 | 1 | 2 | 3; objs: THREE.Object3D[]; used: number; info?: Int16Array; names?: string[]; bytes: number; wantT: number; fails: number; roads?: Strip[] }
 
 /** normalized int16 -> metres */
 const SC = 32767 / 16;
@@ -38,6 +38,23 @@ export function geom(p: Int16Array, a: Uint8Array, i: Uint16Array | Uint32Array,
   return g;
 }
 
+/** One road as it is drawn in one tile: its middle line, how far along each point is, its width in metres and its lanes. */
+export interface Strip { x: number[]; z: number[]; s: number[]; w: number; lanes: number; one: boolean; link: boolean; mat: number; box: [number, number, number, number] }
+/** Reads the roads back out of the ground overlay, where each is a ribbon of vertices in pairs, left then right. */
+export function roadStrips(p: Int16Array, a: Uint8Array, ox: number, oz: number): Strip[] {
+  const out: Strip[] = [], n = p.length / 4, pair = (i: number) => i + 1 < n && a[i * 4] >= MATS.street && a[i * 4] <= MATS.highway && a[i * 4 + 1] === 0 && a[i * 4 + 5] === 255 && a[i * 4 + 4] === a[i * 4];
+  for (let i = 0; i < n;) {
+    if (!pair(i) || !pair(i + 2)) { i++; continue; }
+    const mat = a[i * 4], w = a[i * 4 + 2], info = a[i * 4 + 3], q: Strip = { x: [], z: [], s: [], w: w / 4, lanes: Math.max(1, info & 15), one: (info & 16) > 0, link: (info & 32) > 0, mat, box: [Infinity, Infinity, -Infinity, -Infinity] };
+    // the length along the road only grows within one ribbon, so a step back is the start of the next
+    for (let along = -Infinity; pair(i) && a[i * 4] === mat && a[i * 4 + 2] === w && a[i * 4 + 3] === info && p[i * 4 + 3] > along; i += 2) {
+      along = p[i * 4 + 3]; const x = (p[i * 4] + p[i * 4 + 4]) / 32 + ox, z = (p[i * 4 + 2] + p[i * 4 + 6]) / 32 + oz, k = q.x.length;
+      q.s.push(k ? q.s[k - 1] + Math.hypot(x - q.x[k - 1], z - q.z[k - 1]) : 0); q.x.push(x); q.z.push(z); const b = q.box; b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z);
+    }
+    if (q.x.length > 1 && q.s[q.s.length - 1] > 1) out.push(q);
+  }
+  return out;
+}
 /** Streams and level-of-details the baked city. */
 export class City {
   group = new THREE.Group();
@@ -122,7 +139,7 @@ export class City {
     if (t.kind === 'g') {
       if (s.bp) add(this.pictured(new THREE.Mesh(geom(s.bp, s.ba, s.bi, R), this.mats.base), t), 0);
       if (s.wp) { raiseReflectingPool(s.wp, t.cx, -t.cz, (e, n) => this.height(e, -n)); add(new THREE.Mesh(geom(s.wp, s.wa, s.wi, R), this.mats.water), 4); (t as any).wet = Math.abs(this.height(t.cx, t.cz) - 2) < 6; }
-      if (s.op) { add(this.pictured(new THREE.Mesh(geom(s.op, s.oa, s.oi, R), this.mats.overlay), t), 1); this.learnStreets(t, s.op, s.oa); }
+      if (s.op) { add(this.pictured(new THREE.Mesh(geom(s.op, s.oa, s.oi, R), this.mats.overlay), t), 1); this.learnStreets(t, s.op, s.oa); t.roads = roadStrips(s.op, s.oa, t.cx, t.cz); }
       if (s.sp) add(new THREE.Mesh(geom(s.sp, s.sa, s.si, R + 500), this.mats.structure), 6, true);
       if (s.dp) add(new THREE.Mesh(geom(s.dp, s.da, s.di, R + 500), this.mats.raised), 6, true);
     } else if (t.kind === 'f') {
@@ -224,7 +241,7 @@ export class City {
   }
   private evict() {
     const list = [...this.tiles.values()].filter((t) => t.state === 2 && t.kind !== 'f' && t.kind !== 'l').sort((a, b) => a.used - b.used); let bytes = list.reduce((s, t) => s + t.bytes, 0); const cap = this.budget * Math.min(1, this.quality);
-    for (const t of list) { if (bytes < cap || this.frame - t.used < 240) break; bytes -= t.bytes; for (const o of t.objs) { this.group.remove(o); (o as THREE.Mesh).geometry.dispose(); } t.objs = []; t.state = 0; t.info = undefined; }
+    for (const t of list) { if (bytes < cap || this.frame - t.used < 240) break; bytes -= t.bytes; for (const o of t.objs) { this.group.remove(o); (o as THREE.Mesh).geometry.dispose(); } t.objs = []; t.state = 0; t.info = undefined; t.roads = undefined; }
   }
   /** March a ray through building boxes of loaded tiles. Returns the first building hit; its id is the tile and the record's place in it. */
   // ---- the city in a chosen year. A city may bake, beside its tiles, the year of the building each vertex belongs to
@@ -269,6 +286,11 @@ export class City {
         if (!o || w > o.w) this.streetDir.set(key, { a: ang, w });
       }
     }
+  }
+  /** The roads of the loaded ground tiles that come within r metres of a point. */
+  roadsNear(x: number, z: number, r: number): Strip[] {
+    const out: Strip[] = []; for (const t of this.tiles.values()) if (t.roads && Math.abs(t.cx - x) < 500 + r && Math.abs(t.cz - z) < 500 + r) for (const q of t.roads) if (q.box[0] < x + r && q.box[2] > x - r && q.box[1] < z + r && q.box[3] > z - r) out.push(q);
+    return out;
   }
   /** The direction (radians, scene x/z) of the street nearest a point within about 40 m, or null. */
   streetAngle(x: number, z: number): number | null {

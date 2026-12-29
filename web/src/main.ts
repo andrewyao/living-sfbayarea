@@ -22,6 +22,7 @@ import { Labels, type Place } from './ui/labels.ts';
 import { toX, toZ } from '../../shared/geo.ts';
 import { h, hourIn } from './ui/dom.ts';
 import { StreetWalk } from './ui/walk.ts';
+import { Cars } from './live/cars.ts';
 import { Showcase } from './ui/showcase.ts';
 import { CITY } from '../../shared/city.ts';
 import { landmarkBlocksOverlay, landmarkGround, landmarkHeight, landmarkModelAt, routeLandmarkPick } from './engine/landmarks.ts';
@@ -108,7 +109,7 @@ let skyT = 0; function sky(dt: number) {
   cur.snow += (snow - cur.snow) * k; cur.wet += (wet - cur.wet) * (wet > cur.wet ? k : k * 0.15); cur.cloud += ((w.cloud ?? 0.3) - cur.cloud) * k; cur.vis += ((w.visibilityM ?? 16000) - cur.vis) * k; const season = season0 ?? (clock.preview ? SEASON[clock.preview] ?? ph : ph); season0 = null;
   const s = applySky(t, { ...w, cloud: cur.cloud, visibilityM: cur.vis }, { ...season, snow: cur.snow, wet: cur.wet }); en.night = s.night; en.soft = 1 - S(-1, 9, s.alt); en.exposure = 1.16 + 0.55 * (1 - S(2, 30, s.alt)) + 0.2 * S(0, -10, s.alt) + 0.3 * S(-6, 1, s.alt) * (1 - S(6, 18, s.alt)); U.uHour.value = hourIn(t); weather.rain = snowing ? 0 : Math.min(1, pr > 0 ? 0.25 + pr * 0.11 : w.wx === 'rain' || w.wx === 'thunder' ? 0.22 : 0); weather.snow = snowing ? Math.min(1, 0.25 + (w.snowMmH ?? 0.5) * 0.2) : 0; const lt: any = clock.env('lightning'); weather.lightning = clock.preview ? 0 : w.wx === 'thunder' || lt?.active ? 1 : 0; const tide: any = clock.env('tide'); U.uTide.value += ((tide?.levelMsl ?? 0) - U.uTide.value) * k; const sea: any = clock.env('sea'); if (sea?.waveM != null && !clock.preview) U.uWave.value = Math.min(1, U.uWave.value * 0.5 + sea.waveM * 0.2);
   // representative traffic volume: typical curve by hour, pulled toward observed road speeds when a feed provides them
-  const hr = hourIn(clock.now()), i = Math.floor(hr), base = TRAFFIC[i % 24] + (TRAFFIC[(i + 1) % 24] - TRAFFIC[i % 24]) * (hr - i), dow = new Date(clock.now()).getDay(); typical += (base * (dow === 0 || dow === 6 ? 0.78 : 1) - typical) * k; let obs = 0, n = 0; for (const e of live.entities.values()) if (e.kind === 'roadsegment' && typeof e.props.ratio === 'number') { obs += e.props.ratio as number; n++; } U.uTraffic.value = n > 5 ? typical * 0.5 + (1.15 - obs / n) * 0.6 : typical; U.uTrafficOn.value = layer('traffic').on && !en.rig.low ? 1 : 0; U.uXray.value += (fleet.xray - U.uXray.value) * (1 - Math.exp(-dt * 4)); weather.update(dt, w);
+  const hr = hourIn(clock.now()), i = Math.floor(hr), base = TRAFFIC[i % 24] + (TRAFFIC[(i + 1) % 24] - TRAFFIC[i % 24]) * (hr - i), dow = new Date(clock.now()).getDay(); typical += (base * (dow === 0 || dow === 6 ? 0.78 : 1) - typical) * k; let obs = 0, n = 0; for (const e of live.entities.values()) if (e.kind === 'roadsegment' && typeof e.props.ratio === 'number') { obs += e.props.ratio as number; n++; } U.uTraffic.value = n > 5 ? typical * 0.5 + (1.15 - obs / n) * 0.6 : typical; U.uTrafficOn.value = layer('traffic').on ? 1 : 0; U.uXray.value += (fleet.xray - U.uXray.value) * (1 - Math.exp(-dt * 4)); weather.update(dt, w);
 }
 en.onFrame.push((dt, now) => { clock.tick(dt); sky(dt); fleet.update(now, dt, live.skew); world.update(dt); labels.update(); app.tick(now); if ((en.city.loadedOnce || (now > 6500 && en.city.stats().tiles >= 45)) && !boot.classList.contains('out')) openUp(7); else if (!boot.classList.contains('out')) prog(live.connected ? 'Building the city' : 'Finding everyone', 0.5 + 0.5 * Math.min(1, en.city.stats().tiles / 70)); if (now - skyT > 1500) { skyT = now; const p = en.rig.goal, n = `#${p.x.toFixed(0)},${p.z.toFixed(0)},${p.dist.toFixed(0)},${(((p.az % 360) + 360) % 360).toFixed(0)},${p.tilt.toFixed(0)}`; if (n !== location.hash && !app.ambient && !en.rig.street && boot.classList.contains('out')) history.replaceState(null, '', n); } });
 // Dismissing the loading screen and landing the opening view are one step. When tiles are slow, the 15 s
@@ -165,5 +166,6 @@ const showcase = new Showcase({
 });
 en.onFrame.push((dt) => { if (showcase.on) showcase.tick(dt); });
 app.onTour = showcase.available ? () => { if (showcase.on) { showcase.stop(); return; } app.close(); app.setAmbient(false); document.querySelector('.card:not(.sc)')?.remove(); summerOn = (CITY.showcase?.preview ?? null) === 'summer'; document.body.classList.add('touring'); showcase.start(); } : null;
-const walk = new StreetWalk(en.rig, (x, z) => en.city.height(x, z), app.root); app.walk = walk; en.onFrame.push((dt) => walk.tick(dt));
-en.start(); (window as any).lb = { e: en, U, live, fleet, world, app, clock, labels, weather, showcase, walk };
+const walk = new StreetWalk(en.rig, (x, z) => en.city.height(x, z), app.root); app.walk = walk; const cars = isPhone() ? new Cars(en, 150, 40) : new Cars(en, 300, 160);
+en.onFrame.push((dt) => { walk.tick(dt); const s = en.rig.street; cars.update(dt, walk.walk && s && layer('traffic').on ? { x: s.x, z: s.z, line: walk.walk.line, low: en.rig.low } : null); });
+en.start(); (window as any).lb = { e: en, U, live, fleet, world, app, clock, labels, weather, showcase, walk, cars };

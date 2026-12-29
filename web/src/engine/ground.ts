@@ -27,7 +27,7 @@ void main(){ vec4 A=floor(attr*255.+.5); vec4 w=modelMatrix*vec4(pos4.xyz,1.); v
 
 const FRAG = COMMON_FRAG + /* glsl */ `
 varying vec3 vW; varying float vAlong; varying float vMat; varying float vW8; varying float vInfo; varying float vAcross; varying vec2 vL;
-uniform vec3 uPal[${PAL.length}]; uniform float uMode; uniform vec2 uFarO; uniform float uMaskLo;
+uniform vec3 uPal[${PAL.length}]; uniform float uMode,uCarNear; uniform vec2 uFarO; uniform float uMaskLo;
 ${PHOTO_FRAG}
 ${'' /* runway axes from city.json thresholds (x, z of each end); markings measure from them, not from the baked ribbon */}
 uniform vec4 uRwy[8]; uniform float uRwyN, uRwyHW;
@@ -101,7 +101,8 @@ void main(){
   ${'' /* apron floodlights: sodium pools on a 70 m grid, so the stands read at night */}
   if(m==19&&uLamps>.01){ vec2 c=vW.xz/70.; vec2 f=fract(c)-.5; float pool=exp(-dot(f,f)*9.)*step(.35,h21(floor(c))); emit+=vec3(1.,.72,.38)*alb*pool*uLamps*.9; }
   ${'' /* representative traffic: simulated, density follows observed/typical conditions */}
-  if(uTrafficOn>.5&&m>=30&&m<=32&&vInfo<250.){
+  ${'' /* near a visitor on a street the cars are solid (live/cars.ts) */}
+  if(uTrafficOn>.5&&m>=30&&m<=32&&vInfo<250.&&(uCarNear<1.||distance(vW.xz,cameraPosition.xz)>uCarNear)){
     float n=max(1.,floor(mod(vInfo,16.)+.5)), one=step(15.5,mod(vInfo,32.)), hw=vW8*.5, lw=(hw*2.-(m==32?2.4:m==31?1.6:2.))/n, d=vAcross*hw+lw*n*.5, ln=floor(d/lw);
     if(ln>=0.&&ln<n){
       float dir=one>.5?1.:(ln>=n*.5?1.:-1.); float spd=(m==32?24.:m==31?10.:7.5)*(.9+.2*h11(ln+3.)); float gap=m==32?42.:m==31?38.:74.;
