@@ -32,6 +32,7 @@ export class StreetWalk {
   constructor(private rig: CameraRig, private height: (x: number, z: number) => number, private root: HTMLElement) {}
 
   start(walk: Walk, s = 0) {
+    this.rig.leaveStreet(); // ends a walk already under way, which would otherwise take this one with it
     this.walk = walk; this.length = pathLength(walk.line); this.s = clamp(s, 0, this.length); this.view = 'above'; this.way = 1; this.look = { yaw: 0, pitch: 0 }; this.playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
     const v = VIEW.above; this.yaw = headingAt(walk.line, this.s, v.span); this.at = { ...pointAt(walk.line, this.s), h: v.h, yaw: this.yaw, pitch: v.pitch, fov: v.fov };
     this.rig.enterStreet(this.at, {
