@@ -68,6 +68,16 @@ Footprints come from OpenStreetMap and Overture. A tower mapped in pieces is bui
 
 Google's 3D Tiles and Street View are not used: [their terms](https://cloud.google.com/maps-platform/terms) do not allow building models from them or showing Street View beside another map.
 
+## Walk a street
+
+Open Places and pick Market, Valencia or Lombard Street to walk its length, from above the street or at eye level. The fronts you pass are drawn, not photographed: they do not show what a building really looks like. The ground follows a 31 m grid, so Lombard's crooked block is smoother than the real one.
+
+The paths come from OpenStreetMap and go inside the page's script, because the published site is close to its host's limit on files. To change them, edit the list in `cities/sfbayarea/walks.py` and run:
+
+```sh
+CITY=sfbayarea PYTHONPATH=tools/bake:cities/sfbayarea/planned .geo/venv-world/bin/python cities/sfbayarea/walks.py
+```
+
 ## San Francisco to come
 
 The time panel has a slider for the years ahead. It draws the city's large planned projects as plain blocks. Most stand on their own lot; a project on several lots names only one, so its block is spread over neighboring lots and marked as an estimate. The city publishes each project's stage but no finish date, so every year is an estimate from the stage and size; the assumptions are in one table at the top of `cities/sfbayarea/bake/pipeline.py`. Heights come from the project's description, or are estimated and marked so. For the projects in `cities/sfbayarea/planned/projects.json`, researched one by one by [barrybecker4](https://github.com/barrybecker4), the height, lots and source come from there instead, and 469 Stevenson Street is drawn from its approved plans. The largest master plans are listed, not drawn. Nothing outside San Francisco is covered yet.
