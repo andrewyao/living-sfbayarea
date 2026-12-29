@@ -57,14 +57,16 @@ void main(){
     alb*=.94+.1*noise(vW.xz*.021);
     ${'' /* paint of its own along a stroke (tools/bake/markings.py), clear of which the road shows */}
     if(m==30&&vInfo>240.5){
-      float vis=smoothstep(1.3,.25,px), k=floor(vInfo+.5)-241., a=k<.5||k>1.5&&k<2.5?band(d,0.,.06,aa):k<1.5?band(ax*hw,.16,.05,aa):0.;
-      if(k>1.5&&k<2.5) a*=step(.6,fract(vAlong/12.));
+      float k=floor(vInfo+.5)-241.; bool lane=k<2.5||k>6.5, yel=k>.5&&k<1.5||k>6.5;
+      ${'' /* a line running away from the eye stays wide enough to see long after its length has shrunk to nothing */}
+      float qx=lane?length(vec2(dFdx(d),dFdy(d))):px, vis=smoothstep(1.3,.25,qx), a=0.; if(lane){ aa=qx*.9; a=yel&&k<2.?band(ax*hw,.16,.05,aa):band(d,0.,.06,aa); }
+      if(k>1.5&&k<2.5) a*=mix(step(.6,fract(vAlong/12.)),.4,smoothstep(2.,6.,px));
       if(k>2.5&&k<4.5) a=1.-smoothstep(.3,.3+aa,abs(fract(vAlong/1.2)-.5)*1.2);
       if(k>3.5&&k<5.5) a=max(a,band(ax*hw,hw-.16,.14,aa));
-      if(k>5.5) a=1.;
-      a*=vis*(.72+.2*noise(vW.xz*1.7)); if(a<.04) discard; alb=mix(alb,k>.5&&k<1.5?vec3(.86,.66,.2):vec3(.93,.91,.86),a);
+      if(k>5.5&&k<6.5) a=1.;
+      a*=vis*(.72+.2*noise(vW.xz*1.7)); if(a<.04) discard; alb=mix(alb,yel?vec3(.86,.66,.2):vec3(.93,.91,.86),a);
     } else if(m>=30&&m<=32){
-      float vis=smoothstep(1.3,.25,px), dash=step(.6,fract(vAlong/12.)); vec3 wl=vec3(.93,.91,.86), yl=vec3(.86,.66,.2);
+      float qx=uCarNear>1.?length(vec2(dFdx(d),dFdy(d))):px, vis=smoothstep(1.3,.25,qx), dash=uCarNear>1.?mix(step(.6,fract(vAlong/12.)),.4,smoothstep(2.,6.,px)):step(.6,fract(vAlong/12.)); aa=qx*.9; vec3 wl=vec3(.93,.91,.86), yl=vec3(.86,.66,.2);
       float lw=(hw*2.-(m==32?2.4:m==31?1.6:2.))/max(n,1.);
       if(n>1.5&&vInfo<63.5){ for(float k=1.;k<n;k++){ float c=-lw*n*.5+lw*k; bool ctr=one<.5&&abs(k-floor(n*.5))<.1; if(ctr) alb=mix(alb,yl,(band(d,c-.16,.05,aa)+band(d,c+.16,.05,aa))*.8*vis*step(30.5,float(m)+.6)); else alb=mix(alb,wl,band(d,c,.07,aa)*dash*.75*vis); } }
       if(m>=31&&vInfo<63.5) alb=mix(alb,wl,band(abs(d),hw-.55,.07,aa)*.5*vis);

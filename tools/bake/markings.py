@@ -7,9 +7,10 @@ import numpy as np, shapely
 from shapely.geometry import LineString, Point
 
 # what ground.ts paints along a stroke; it goes in the place of a road's lane count, above curbs.py's plain surface (240)
-WHITE, YELLOW, DASH, ZEBRA, LADDER, LINES, STOP = range(241, 248)
+WHITE, YELLOW, DASH, ZEBRA, LADDER, LINES, STOP, SINGLE = range(241, 249)      # YELLOW is the double line, SINGLE one yellow line beside a median
 PAINTED = 64      # added to the lane count of a road whose lines are strokes, so that ground.ts draws none itself
 THIN, DOUBLE, CROSSWALK, BAR = 0.5, 0.9, 3.0, 0.4      # widths of a stroke: of a line, of the two yellow ones, and so on
+ACROSS, GAP = 24, 3.0      # how far apart the halves of a divided street may be; the widest gap that one double line fills
 PARKED, BIKE, MARGIN = 2.4, 1.3, {1: 1.6, 2: 1.6, 3: 1.6, 4: 2.0, 5: 2.0}      # parking lane; narrowest bike lane; the part of a road's width that is not lanes (ground.ts lw)
 
 
@@ -44,7 +45,7 @@ class Markings:
         s.curbs, s.ways = curbs, join(ways); s.tree = shapely.STRtree([w.line for w in s.ways]); s.open = shapely.union_all([p for p in shapely.get_parts(curbs.road.difference(curbs.islands)) if p.geom_type == 'Polygon']); s.edge = s.open.boundary; shapely.prepare(s.open); shapely.prepare(s.edge)
         s.bikes = [(LineString(b['line']), b['side']) for b in data['bikes']]; s.btree = shapely.STRtree([b[0] for b in s.bikes]); s.stops = shapely.MultiPoint(data['stops']) if data['stops'] else Point()
         s.cross = [(LineString(c['line']), c) for c in data['crossings']]; s.walked = shapely.union_all([l.buffer(CROSSWALK / 2 + 0.9, cap_style='flat') for l, c in s.cross if c['paint'] or c['signals']])
-        s.strokes = [k for w in s.ways for k in s.lanes(w)] + list(s.crosswalks()) + list(s.stoplines())
+        s.between = []; s.strokes = [k for w in s.ways for k in s.lanes(w)] + list(s.crosswalks()) + list(s.stoplines())
 
     @classmethod
     def open_file(cls, city, name, curbs, ways): return cls(json.load(open(os.path.join(city, name), encoding='utf8')), curbs, ways)
@@ -70,6 +71,28 @@ class Markings:
             d.append(far)
         return float(np.median(d)) if d else None
 
+    def middle(s, w, l):
+        """The yellow line on the left of a one-way road that is half of a divided street: a double one midway to the other half, or a single one where a median or a wide gap parts them."""
+        run, runs, half = [], [], lambda o: (o.w - MARGIN[o.cls]) / 2
+        for t in np.append(np.arange(0, l.length - 1, 4), l.length):
+            p, u = l.interpolate(t), heading(l, t); q = np.array([p.x, p.y]); n = np.array([-u[1], u[0]]); ray = LineString([q + n * 0.5, q + n * ACROSS]); near = []
+            for k in s.tree.query(ray, predicate='intersects'):
+                o = s.ways[k]; x = min(shapely.get_parts(ray.intersection(o.line)), key=p.distance); v = heading(o.line, o.line.project(x))
+                if o is not w and level(u, v): near.append((p.distance(x), k, o.one and v @ u < 0))
+            far, k, facing = min(near, default=(0, 0, False)); at = None
+            if facing:
+                hit = LineString([q, q + n * far]).intersection(s.edge); inner = half(w)
+                if hit.is_empty and far - inner - half(s.ways[k]) <= GAP: at = YELLOW, far / 2
+                else: at = SINGLE, min(inner + 0.3, inner + 0.3 if hit.is_empty else p.distance(hit) - 0.4)
+            if run and (at is None or run[-1][0] != at[0]): runs.append(run); run = []
+            if at and at[1] > 0.8: run.append((at[0], q + n * at[1]))
+        for run in [*runs, run]:
+            if len(run) < 2: continue
+            g = LineString([q for _, q in run]).simplify(0.15)
+            if run[0][0] == YELLOW:      # the other half finds the same line
+                g = g.difference(shapely.union_all(s.between).buffer(1)) if s.between else g; s.between.append(g)
+            yield from (Stroke(q, DOUBLE if run[0][0] == YELLOW else THIN, run[0][0]) for q in parts(g.intersection(s.open).difference(s.walked)) if q.length > 3)
+
     def lanes(s, w):
         g = w.line.intersection(s.curbs.zone)
         if g.is_empty: return
@@ -83,10 +106,12 @@ class Markings:
                 mid = not w.one and k == w.lanes // 2
                 # lanes are counted from the right-hand edge (ground.ts), and offset_curve takes the left as positive
                 yield from (Stroke(q, DOUBLE if mid else THIN, YELLOW if mid else DASH) for p in beside(l, lw * w.lanes / 2 - lw * k) for q in parts(p.intersection(s.open).difference(s.walked)) if q.length > 3)
+            middle = list(s.middle(w, l)) if w.one else []; yield from middle
             m = l.interpolate(l.length / 2); u = heading(l, l.length / 2); bike = ''
             for k in s.btree.query(m, predicate='dwithin', distance=1.0):
                 b, side = s.bikes[k]; same = heading(b, b.project(m)) @ u > 0; bike += side if same else side.translate(str.maketrans('lr', 'rl'))
             for side, name in ((1, 'l'), (-1, 'r')):
+                if side > 0 and middle: continue      # nobody parks along the median
                 far = s.curb(l, side); half = w.w / 2
                 if far is None or far < half + 1.8: continue
                 park = max(half, far - PARKED); out = [park] if name not in bike or park - half < BIKE else [half, park]

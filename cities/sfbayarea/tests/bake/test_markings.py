@@ -6,7 +6,7 @@ from shapely.geometry import LineString, Point, box
 CITY = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(CITY.parents[1] / 'tools' / 'bake'))
 from curbs import Curbs
-from markings import DASH, LADDER, STOP, WHITE, YELLOW, ZEBRA, Markings, Way
+from markings import DASH, LADDER, SINGLE, STOP, WHITE, YELLOW, ZEBRA, Markings, Way
 
 A, B = LineString([(0, 0), (400, 0)]), LineString([(200, -70), (200, 70)])
 ring = lambda *b: list(box(*b).exterior.coords[:-1])
@@ -38,6 +38,23 @@ class Lines(unittest.TestCase):
 
     def test_no_line_runs_over_an_island(self):
         gone = box(60, -.5, 90, 2.4); self.assertTrue(all(k.line.intersection(gone.buffer(-.1)).is_empty for k in paint(3, islands=[ring(60, 1, 90, 2.4)])))
+
+
+class Divided(unittest.TestCase):
+    """Two one-way halves, keeping right: eastbound at y = -4, westbound at y = 4."""
+    def halves(self, islands=(), apart=4, way=-1):
+        e, w = LineString([(0, -apart), (400, -apart)]), LineString([(400, apart), (0, apart)][::-way]); blocks = [ring(-20, 18, 420, 80), ring(-20, -80, 420, -18)]
+        return Markings({'crossings': [], 'stops': [], 'bikes': []}, Curbs(blocks, list(islands), [[(0, 0), (400, 0)]], [e, w]), [Way(g, 4, 7.8, 2, True, 'A') for g in (e, w)]).strokes
+
+    def test_one_double_line_runs_between_the_halves(self):
+        k, = of(self.halves(), YELLOW); self.assertAlmostEqual(k.line.centroid.y, 0, delta=.05); self.assertGreater(k.line.length, 380); self.assertFalse(of(self.halves(), SINGLE))
+
+    def test_each_half_has_a_line_beside_a_median(self):
+        k = of(self.halves([ring(0, -1, 400, 1)]), SINGLE, YELLOW); self.assertEqual({(q.paint, round(q.line.centroid.y, 1)) for q in k}, {(SINGLE, 1.4), (SINGLE, -1.4)}); self.assertEqual(len(of(self.halves([ring(0, -1, 400, 1)]), WHITE)), 2)
+
+    def test_halves_far_apart_keep_a_line_each(self): self.assertEqual({(q.paint, round(q.line.centroid.y, 1)) for q in of(self.halves(apart=8), SINGLE, YELLOW)}, {(SINGLE, 4.8), (SINGLE, -4.8)})
+
+    def test_two_roads_the_same_way_have_none(self): self.assertFalse(of(self.halves(way=1), SINGLE, YELLOW))
 
 
 class Crossings(unittest.TestCase):
