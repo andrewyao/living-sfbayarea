@@ -459,7 +459,10 @@ if len(bg):
 cent = shapely.get_coordinates(shapely.centroid(bg)) if len(bg) else np.zeros((0, 2))
 bt = np.floor(cent / TILE).astype(int) if len(bg) else np.zeros((0, 2), int)
 BYT = collections.defaultdict(list)
-for k, (a, b) in enumerate(bt): BYT[(int(a), int(b))].append(k)
+# stations below a street, which the map data would have stand on it (bake.json "underground")
+BELOW = set(BAKE.get('underground', []))
+for k, (a, b) in enumerate(bt):
+    if rows[k][7] not in BELOW: BYT[(int(a), int(b))].append(k)
 BAREA = shapely.area(bg) if len(bg) else np.zeros(0)
 log('overture buildings', len(rows), 'osm buildings', len(OB), 'areas', len(HOODS))
 # A city may bake surveyed meshes (DC I3S) instead of extruding Overture footprints.
