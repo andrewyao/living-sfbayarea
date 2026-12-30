@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import { cpSync, createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
-import { join, normalize, resolve } from 'node:path';
+import { join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CITY, ENGINE } from '../shared/city.ts';
 const root = fileURLToPath(new URL('.', import.meta.url)), repo = join(root, '..');
@@ -56,6 +56,8 @@ const city: Plugin = {
     s.middlewares.use('/city', (req, res, next) => {
       const p = join(tiles, (req.url ?? '').split('?')[0]);
       const z = p + '.gz';
+      // "../" in the address must not reach files outside the tiles
+      if (!p.startsWith(tiles + sep)) { res.statusCode = 404; res.end(); return; }
       if (existsSync(z)) { res.setHeader('content-encoding', 'gzip'); res.setHeader('content-type', 'application/octet-stream'); createReadStream(z).pipe(res); }
       else if (existsSync(p) && p.includes('.')) { res.setHeader('content-type', p.endsWith('.json') ? 'application/json' : 'application/octet-stream'); createReadStream(p).pipe(res); }
       else { res.statusCode = 404; res.end(); }
@@ -76,6 +78,6 @@ export default defineConfig({
   base: BASE,
   publicDir: join(root, 'static'),
   build: { outDir: out, emptyOutDir: true, target: 'es2022', chunkSizeWarningLimit: 1200 },
-  server: { port: 5173, host: true, proxy: { '/api': 'http://localhost:8787' } },
+  server: { port: 5173, host: false, proxy: { '/api': 'http://localhost:8787' } },
   plugins: [city],
 });
