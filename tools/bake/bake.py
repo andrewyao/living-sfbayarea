@@ -147,7 +147,7 @@ for g, c, link, br, tn, ly, name, ln, ow, svc, ref, sw, hw, ms, lit in L['road']
     ROADS.append((g, c, MAT[mat], w, br, lyr, one, n, name, link, lit))
 rd_tree = STRtree([r[0] for r in ROADS])
 # streets whose curbs are mapped (bake.json "curbs"): there the road and sidewalk take their real width
-CURBS = Curbs.open(CITY_DIR, BAKE['curbs'], [r[0] for r in ROADS if 1 <= r[1] <= 5 and not r[4]]) if BAKE.get('curbs') else None
+CURBS = Curbs.open(CITY_DIR, BAKE['curbs'], [r[0] for r in ROADS if 1 <= r[1] <= 5 and not r[4]], BAKE.get('uncurbed', ()), [(r[0], r[3], r[1]) for r in ROADS if 1 <= r[1] <= 6 and not r[4]], [r[0] for r in ROADS if r[1] == 8 and not r[4]]) if BAKE.get('curbs') else None
 PAINT = Markings.open_file(CITY_DIR, BAKE['markings'], CURBS, [Way(r[0], r[1], r[3], min(r[7], 15), r[6], r[8] or '') for r in ROADS if 1 <= r[1] <= 5 and not r[4] and not r[9] and r[0].intersects(CURBS.zone)]) if CURBS and BAKE.get('markings') else None
 if PAINT: pt_tree = STRtree([k.line for k in PAINT.strokes]); log('painted', len(PAINT.strokes))
 DRAWN = surface(HG, GX0, GN0, CELL, 0.05)      # live/cars.ts stands its cars as high

@@ -23,6 +23,7 @@
   "gtfs": ["https://www.bart.gov/dev/schedules/google_transit.zip", "https://muni-gtfs.apps.sfmta.com/data/muni_gtfs-current.zip"],
   "underground": ["Embarcadero Station", "Montgomery Street Station", "Powell Street Station", "Civic Center Station"],
   "curbs": "curbs.json",
+  "uncurbed": [{"walk": "lombard", "from": 0, "to": 408, "half": 5.5, "why": "The Presidio is federal land, which the city's curb map leaves out. The width is an estimate that fits between the road and the footpaths beside it in OpenStreetMap."}],
   "markings": "markings.json",
   "dense": [
     "Bayview Hunters Point", "Bernal Heights", "Castro/Upper Market", "Chinatown", "Excelsior", "Financial District/South Beach",

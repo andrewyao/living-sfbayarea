@@ -5,7 +5,7 @@ import numpy as np, shapely
 from shapely.geometry import LineString, Point, box
 CITY = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(CITY.parents[1] / 'tools' / 'bake'))
-from curbs import Curbs, seat, split, surface
+from curbs import Curbs, drawn, seat, split, surface
 
 corners = lambda b: list(b.exterior.coords[:-1])
 STREET = LineString([(0, 0), (400, 0)]); BLOCKS = [corners(box(-20, 8, 420, 80)), corners(box(-20, -80, 420, -8))]
@@ -33,6 +33,28 @@ class Zone(unittest.TestCase):
     def test_a_crown_over_the_road_has_its_trunk_behind_the_curb(self):
         c = Curbs(BLOCKS, [], [[(0, 0), (400, 0)]], [STREET]); at = c.plant([(100, 6), (100, 9), (100, 0), (100, 500)])
         np.testing.assert_allclose(at, [(100, 8.6), (100, 9), (100, 0), (100, 500)], atol=1e-6)
+
+
+class Drawn(unittest.TestCase):
+    """The first 200 m of the street has no mapped curb: a footpath runs along its north side, and a side street leaves it to the south."""
+    def setUp(s):
+        side, drive = LineString([(100, 0), (100, -80)]), LineString([(50, 0), (50, 60)]); near = [(STREET, 7.8, 4), (side, 7.8, 5), (drive, 4, 6)]; blocks = [corners(box(200, 8, 420, 80)), corners(box(200, -80, 420, -8))]
+        own = drawn(STREET, 0, 200, 5.5, near, [LineString([(0, 7), (200, 7)]), LineString([(150, -30), (150, 30)])]); s.old = Curbs(blocks, [], [[(0, 0), (400, 0)]], [STREET, side]); s.c = Curbs(blocks, [], [[(0, 0), (400, 0)]], [STREET, side], [own])
+
+    def test_road_has_both_its_halves(s):
+        for y in (-5, 0, 5): s.assertFalse(s.old.road.contains(Point(130, y))); s.assertTrue(s.c.road.contains(Point(130, y)), y)
+        s.assertFalse(s.c.road.contains(Point(130, 6))); s.assertFalse(s.c.road.contains(Point(130, -6)))
+
+    def test_sidewalk_is_only_where_a_path_runs_beside_the_road(s):
+        s.assertTrue(s.c.walk.contains(Point(130, 7.5))); s.assertTrue(s.c.walk.contains(Point(130, -5.7))); s.assertFalse(s.c.walk.contains(Point(130, -7))); s.assertFalse(s.c.walk.contains(Point(150, -7)))
+
+    def test_side_streets_and_drives_stay_open(s):
+        for p in (Point(100, -20), Point(50, 7)): s.assertTrue(s.c.road.contains(p)); s.assertFalse(s.c.walk.intersects(p))
+
+    def test_mapped_curbs_are_kept(s):
+        far = box(260, -80, 420, 80); s.assertLess(s.c.road.symmetric_difference(s.old.road).intersection(far).area, 1e-6); s.assertLess(s.c.walk.symmetric_difference(s.old.walk).intersection(far).area, 1e-6); s.assertAlmostEqual(s.c.road.intersection(s.c.walk).area, 0, places=6); s.assertFalse(s.c.drawn.contains(Point(300, 0)))
+
+    def test_no_scrap_of_road_lies_on_the_grass(s): s.assertTrue(all(p.intersects(STREET) for p in shapely.get_parts(s.c.road)))
 
 
 class Ground(unittest.TestCase):

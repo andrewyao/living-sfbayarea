@@ -113,7 +113,11 @@ class Markings:
             for side, name in ((1, 'l'), (-1, 'r')):
                 if side > 0 and middle: continue      # nobody parks along the median
                 far = s.curb(l, side); half = w.w / 2
-                if far is None or far < half + 1.8: continue
+                if far is None: continue
+                if far < half + 1.8:
+                    # no room to park, only a shoulder; said of worked-out curbs alone, since mapped streets this narrow are not known to have the line
+                    if far > half + 0.9 and s.curbs.drawn.contains(m): yield from (Stroke(q, THIN, WHITE) for p in beside(l, side * (half + 0.2)) for q in parts(p.intersection(s.open).difference(s.walked)) if q.length > 3)
+                    continue
                 park = max(half, far - PARKED); out = [park] if name not in bike or park - half < BIKE else [half, park]
                 for off in out: yield from (Stroke(q, THIN, WHITE) for p in beside(l, side * off) for q in parts(p.intersection(s.open).difference(s.walked)) if q.length > 3)
 

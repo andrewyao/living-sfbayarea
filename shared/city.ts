@@ -86,6 +86,8 @@ export interface City {
    * centre). For a landmark's drive or forecourt the tree scatter filled with trees that stand nowhere near it.
    */
   noTrees?: [w: number, n: number, e: number, s: number][];
+  /** Neighborhoods, by the names in areas.geojson, whose streets have no cars parked along them on a street walk. */
+  noParking?: string[];
   /**
    * The Tour button: a narrated flight through the city (web/src/ui/showcase.ts). `preview` is the season the tour is
    * shown in. Each step has a card (`title`, `text`) and lasts `seconds`; see ShowcaseStep for the moves.
@@ -333,6 +335,7 @@ export function check(c: any, id: string): City {
     if (!Array.isArray(c.airports)) bad('"airports" is a list');
     for (const a of c.airports) if (typeof a?.name !== 'string' || !a.name || typeof a.iata !== 'string' || !a.iata || typeof a.icao !== 'string' || !a.icao || !num(a.lat, -90, 90) || !num(a.lon, -180, 180) || (a.aliases !== undefined && (!Array.isArray(a.aliases) || a.aliases.some((x: unknown) => typeof x !== 'string' || !x)))) bad('"airports" entries need name, iata, icao, lat and lon');
   }
+  if (c.noParking !== undefined && (!Array.isArray(c.noParking) || !c.noParking.every((n: unknown) => typeof n === 'string' && n))) bad('"noParking" is a list of neighborhood names');
   if (c.noTrees !== undefined && (!Array.isArray(c.noTrees) || c.noTrees.length > 16 || c.noTrees.some((b: unknown) => !Array.isArray(b) || b.length !== 4 || !b.every((v) => num(v, -2e5, 2e5)) || !((b as number[])[0] < (b as number[])[2] && (b as number[])[3] < (b as number[])[1])))) bad('"noTrees" is at most 16 [west, north, east, south] boxes in metres, west < east and south < north');
   if (c.showcase !== undefined) {
     const sc = c.showcase; if (!sc || !Array.isArray(sc.steps) || !sc.steps.length || sc.steps.length > 24) bad('"showcase" needs 1 to 24 steps');

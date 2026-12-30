@@ -2,8 +2,10 @@
 from the curb in, instead of a strip of set width beside each road. Everything here is in metres east and north."""
 import json, os
 import numpy as np, shapely
+from shapely.ops import substring
 
 REACH, SIDEWALK, ACROSS, BLANK = 40, 4.5, 26, 45   # how far from a walk; sidewalk depth; widest half road; longest stretch without a curb that a crossing explains
+CORNER, EDGING, DEPTH = 5, 0.5, 2.6   # of the curbs in drawn(): how round a corner is; the curb where no sidewalk is; a sidewalk
 
 
 def split(cells):
@@ -33,9 +35,26 @@ def seat(l, r, z):
     return zl + up, zr + up
 
 
+def drawn(walk, start, end, half, roads, paths):
+    """Curbs worked out for a stretch of a walk where the city has mapped none: half is how far they stand from the middle of
+    its road. roads: (line, width, class) near it; paths: footpaths. A sidewalk goes where a mapped path runs beside the road,
+    and elsewhere the ground comes up to the curb. Gives the area it covers, the road and the sidewalk."""
+    line = substring(walk, start, end); area = line.buffer(REACH); far = area.buffer(REACH)
+    # a side street keeps the same shoulder; a drive has none, and only needs its mouth left open
+    streets = [g.buffer(half if g.distance(line) < 0.1 and g.intersection(line.buffer(0.5)).length > 5 else w / 2 + 0.6) for g, w, c in roads if c <= 5 and g.intersects(far)]
+    road = shapely.union_all(streets).buffer(CORNER).buffer(-CORNER); mouths = shapely.union_all([g.buffer(w / 2) for g, w, c in roads if c == 6 and g.intersects(far)]).intersection(road.buffer(SIDEWALK)); road = road.union(mouths).simplify(0.12)      # a tile keeps 1/16 m, too coarse for the short sides of a smooth bend
+    beside = road.buffer(SIDEWALK).difference(road); strips = [road.buffer(EDGING).difference(road)]
+    for g in paths:
+        for p in shapely.get_parts(g.intersection(beside)):
+            # a path that only crosses the road is no sidewalk
+            if p.length > 12: strips.append(p.buffer(SIDEWALK, cap_style='flat').intersection(road.buffer(DEPTH))); strips.append(p.buffer(1))
+    walk = shapely.union_all(strips).buffer(0.5).buffer(-0.5).simplify(0.06).difference(road)
+    return area, road.intersection(area), walk.intersection(area)
+
+
 class Curbs:
-    """zone: where the curbs hold good; road, walk and islands: what to draw there."""
-    def __init__(s, blocks, islands, walks, roads):
+    """zone: where the curbs hold good; road, walk and islands: what to draw there; drawn: where they are worked out and not mapped."""
+    def __init__(s, blocks, islands, walks, roads, own=()):
         blocks = [shapely.make_valid(shapely.Polygon(b)) for b in blocks]; tree = shapely.STRtree(blocks); zone = shapely.union_all([shapely.LineString(w).buffer(REACH) for w in walks])
         near = [g for g in roads if g.intersects(zone)]; stale = []
         for g in near:
@@ -49,7 +68,19 @@ class Curbs:
         s.walk = shapely.union_all([b.difference(b.buffer(-SIDEWALK)) for b in blocks]).intersection(s.zone)
         # an island in the middle of a lane is one that has gone
         s.islands = shapely.union_all([i for i in (shapely.make_valid(shapely.Polygon(i)) for i in islands) if sum(g.intersection(i).length for g in near) < 3]).intersection(s.zone)
-        for q in (s.zone, s.road, s.walk, s.islands): shapely.prepare(q)
+        s.drawn = shapely.Polygon()
+        for area, road, walk in own:
+            # what the city has mapped comes first
+            whole = area; area = area.difference(land); road = road.difference(land); walk = walk.difference(shapely.union_all([land, s.road, s.walk]))
+            s.drawn = s.drawn.union(area.difference(s.zone)); apart = lambda g: [[p for p in shapely.get_parts(g) if p.geom_type == 'Polygon' and p.intersects(whole) == here] for here in (False, True)]
+            # the other walks keep their very corners, so that a tile far from here bakes as it did
+            (roads_, r), (walks_, w), (zones_, z) = apart(s.road), apart(s.walk), apart(s.zone); both = shapely.union_all([*r, road])
+            both = shapely.union_all([both, *(p for p in shapely.get_parts(both.buffer(CORNER).buffer(-CORNER).intersection(area).difference(land).difference(both)) if p.area > 1)])
+            # scraps of what was mapped, left on the grass with no road through them
+            lines = shapely.union_all(near); r = [p for p in shapely.get_parts(both) if p.geom_type == 'Polygon' and (not p.intersects(area) or p.intersects(lines))]; road = shapely.union_all(r)
+            w = [p for p in shapely.get_parts(shapely.union_all([*w, walk]).difference(road)) if p.geom_type == 'Polygon' and (not p.intersects(area) or p.dwithin(road, 0.1))]; z = shapely.get_parts(shapely.union_all([*z, area]))
+            s.road, s.walk, s.zone = (shapely.multipolygons([*a, *b]) for a, b in ((roads_, r), (walks_, w), (zones_, z)))
+        for q in (s.zone, s.road, s.walk, s.islands, s.drawn): shapely.prepare(q)
 
     def plant(s, at, reach=4.5, inside=0.6):
         """Where the trunks stand of trees (n, 2) known by the tops of their crowns: a crown leans out over the road, its trunk is behind the curb."""
@@ -60,9 +91,12 @@ class Curbs:
         return at
 
     @classmethod
-    def open(cls, city, name, roads):
+    def open(cls, city, name, roads, uncurbed=(), near=(), paths=()):
+        """uncurbed (bake.json): stretches of a walk with no mapped curb to draw one for, near and paths as in drawn()."""
         c = json.load(open(os.path.join(city, name), encoding='utf8')); walks = json.load(open(os.path.join(city, 'walks.json'), encoding='utf8'))
-        return cls(c['blocks'], c['islands'], [[(x, -z) for x, z in w['line']] for w in walks], roads)
+        lines = {w['id']: shapely.LineString([(x, -z) for x, z in w['line']]) for w in walks}
+        own = [drawn(lines[u['walk']], u['from'], u['to'], u['half'], [r for r in near if r[0].dwithin(lines[u['walk']], 2 * REACH)], [p for p in paths if p.dwithin(lines[u['walk']], 2 * REACH)]) for u in uncurbed]
+        return cls(c['blocks'], c['islands'], [shapely.get_coordinates(l) for l in lines.values()], roads, own)
 
 
 def bare(g, tree, blocks, step=8):
