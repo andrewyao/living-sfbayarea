@@ -11,7 +11,7 @@ const VS = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,
  * HDR pipeline. The scene renders at an internal resolution; grading happens there; a final pass resamples to the
  * display's full resolution with contrast-adaptive sharpening, so a large window costs sharpness gracefully instead of detail.
  *
- *   scene (HDR, MSAA) → AO → bloom pyramid → grade (AO, focus, bloom, AgX) → [edges] → sharpen + upscale → canvas
+ *   scene (HDR, MSAA) → AO → bloom pyramid → [sun shafts] → grade (AO, focus, bloom, AgX) → [edges] → sharpen + upscale → canvas
  *
  * The edge stage belongs to a display mode. Its shader and target are made the first time a mode asks for it.
  */
@@ -45,7 +45,7 @@ export class Post {
     void main(){ float c=0.,w=0.,z0=lz(texture2D(d,vUv+px*.12).r);
       for(int x=-2;x<=1;x++) for(int y=-2;y<=1;y++){ vec2 u=vUv+(vec2(x,y)+.5)*px; float k=exp(-abs(lz(texture2D(d,u+px*.12).r)-z0)/(z0*.006)); c+=texture2D(t,u).r*k; w+=k; }
       gl_FragColor=vec4(vec3(c/max(w,1e-4)),1.); }`, { t: null, d: null, px: new THREE.Vector2(), near: 1, far: 2 });
-  private mGrade = this.mat(/* glsl */ `precision highp float; uniform sampler2D t,a,b,m1,m2; uniform highp sampler2D d; uniform float bloom,aoK,night,soft,dof,time,expo,near,far,foc,flash,sat; uniform vec3 warm; varying vec2 vUv;
+  private mGrade = this.mat(/* glsl */ `precision highp float; uniform sampler2D t,a,b,m1,m2,sh; uniform highp sampler2D d; uniform float shK; uniform float bloom,aoK,night,soft,dof,time,expo,near,far,foc,flash,sat; uniform vec3 warm; varying vec2 vUv;
     float lz(float z){ return near*far/(far-z*(far-near)); }
     vec3 agx(vec3 v){
       const mat3 M=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104);
@@ -57,10 +57,16 @@ export class Post {
       float ao=mix(1.,texture2D(a,vUv).r,aoK); c*=vec3(ao,ao*.985+.015,ao*.96+.04);
       float df=dof*.8*smoothstep(.22,.74,abs(z-foc)/foc*1.6+abs(p.y)*.3-.10);
       if(df>.01){ vec3 bl=mix(c,texture2D(m1,vUv).rgb,smoothstep(0.,.55,df)); c=mix(bl,texture2D(m2,vUv).rgb,smoothstep(.55,1.2,df)); }
-      c+=texture2D(b,vUv).rgb*bloom; c*=expo; c+=flash*vec3(.05,.055,.07);
+      c+=texture2D(b,vUv).rgb*bloom; if(shK>0.) c+=texture2D(sh,vUv).rgb*shK; c*=expo; c+=flash*vec3(.05,.055,.07);
       c*=1.-dot(p*vec2(.9,1.),p*vec2(.9,1.))*.36; c=agx(c); c=mix(c,c*warm+vec3(0.,.002,.005),1.-night*.6);
       float n=fract(sin(dot(gl_FragCoord.xy+fract(time)*61.,vec2(12.9898,78.233)))*43758.5453); gl_FragColor=vec4(clamp(c,0.,1.)+(n-.5)*.009,1.); }`,
-    { t: null, a: null, b: null, m1: null, m2: null, d: null, bloom: 0.05, aoK: 1, night: 0, soft: 0, dof: 1, time: 0, expo: 1, near: 1, far: 2, foc: 1, flash: 0, sat: GRADE.sat, warm: GRADE.warm });
+    { t: null, a: null, b: null, sh: null, shK: 0, m1: null, m2: null, d: null, bloom: 0.05, aoK: 1, night: 0, soft: 0, dof: 1, time: 0, expo: 1, near: 1, far: 2, foc: 1, flash: 0, sat: GRADE.sat, warm: GRADE.warm });
+  /** Light spilling toward the eye round whatever stands before the sun: each pixel gathers the bright sky that lies on its way to it. */
+  private mShaft = this.mat(/* glsl */ `precision highp float; uniform sampler2D t; uniform highp sampler2D d; uniform vec2 sun; uniform float aspect; varying vec2 vUv;
+    void main(){ vec2 go=(sun-vUv)*.92/24., u=vUv+go*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); vec3 c=vec3(0.); float k=1.;
+      for(int i=0;i<24;i++){ if(u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.) c+=min(texture2D(t,u).rgb,vec3(5.))*step(.99999,texture2D(d,u).r)*k*exp(-3.2*length((u-sun)*vec2(aspect,1.))); k*=.965; u+=go; }
+      gl_FragColor=vec4(c/24.*exp(-1.5*length((vUv-sun)*vec2(aspect,1.))),1.); }`, { t: null, d: null, sun: new THREE.Vector2(), aspect: 1 });
+  private shaft: THREE.WebGLRenderTarget | null = null; private toSun = new THREE.Vector3();
   /** Contrast-adaptive sharpening while resampling to the display. */
   private mFinal = this.mat(/* glsl */ `precision highp float; uniform sampler2D t; uniform vec2 px; uniform float sharp; varying vec2 vUv;
     void main(){ vec3 c=texture2D(t,vUv).rgb, n=texture2D(t,vUv+vec2(0.,px.y)).rgb, s=texture2D(t,vUv-vec2(0.,px.y)).rgb, e=texture2D(t,vUv+vec2(px.x,0.)).rgb, w=texture2D(t,vUv-vec2(px.x,0.)).rgb;
@@ -73,7 +79,7 @@ export class Post {
 
   /** w,h: internal render size · ow,oh: canvas size */
   size(w: number, h: number, ow: number, oh: number) {
-    this.w = w; this.h = h; this.ow = ow; this.oh = oh; for (const x of [this.rt, this.refl, this.ao, this.ao2, this.ldr, this.ldr2, ...this.mips, ...this.ups]) x?.dispose(); this.ldr2 = null;
+    this.w = w; this.h = h; this.ow = ow; this.oh = oh; for (const x of [this.rt, this.refl, this.ao, this.ao2, this.ldr, this.ldr2, this.shaft, ...this.mips, ...this.ups]) x?.dispose(); this.ldr2 = this.shaft = null;
     const mk = (a: number, b: number, extra: any = {}) => new THREE.WebGLRenderTarget(Math.max(1, a | 0), Math.max(1, b | 0), { type: THREE.HalfFloatType, depthBuffer: false, ...extra });
     this.rt = mk(w, h, { depthBuffer: true, samples: this.samples }); this.rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
     this.refl = mk(w / 2, h / 2, { depthBuffer: true }); this.refl.texture.minFilter = this.refl.texture.magFilter = THREE.LinearFilter;
@@ -108,17 +114,22 @@ export class Post {
     return this.ldr2;
   }
   private pass(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) { this.quad.material = m; this.r.setRenderTarget(to); this.r.render(this.scene, this.cam); }
-  render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, o: { night: number; soft: number; dist: number; time: number; expo: number; flash: number; /** no miniature blur */ sharp?: boolean }) {
+  render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, o: { night: number; soft: number; dist: number; time: number; expo: number; flash: number; /** no miniature blur */ sharp?: boolean; /** toward the sun, for the light that spills round things in front of it, and how clear the sky is */ sun?: THREE.Vector3 | null; sunK?: number }) {
     const r = this.r; r.setRenderTarget(this.rt); r.clear(); r.render(scene, cam); const D = this.rt.depthTexture;
     if (this.aoOn) {
-      let u = this.mAo.uniforms; u.d.value = D; u.px.value.set(1 / this.w, 1 / this.h); u.ip.value.copy(cam.projectionMatrixInverse); u.rad.value = Math.min(90, 10 + o.dist * 0.0035); this.pass(this.mAo, this.ao);
+      let u = this.mAo.uniforms; u.d.value = D; u.px.value.set(1 / this.w, 1 / this.h); u.ip.value.copy(cam.projectionMatrixInverse); u.rad.value = o.sharp ? 2.2 : Math.min(90, 10 + o.dist * 0.0035); /* on a street, the corner under a car and not the foot of a tower */ this.pass(this.mAo, this.ao);
       u = this.mBlur.uniforms; u.t.value = this.ao.texture; u.d.value = D; u.px.value.set(2 / this.w, 2 / this.h); u.near.value = cam.near; u.far.value = cam.far; this.pass(this.mBlur, this.ao2);
     }
     let src: THREE.WebGLRenderTarget = this.rt;
     this.mips.forEach((m, i) => { const u = this.mDown.uniforms; u.t.value = src.texture; u.px.value.set(1 / src.width, 1 / src.height); u.first.value = i === 0 ? 1 : 0; this.pass(this.mDown, m); src = m; });
     let up = this.mips[this.mips.length - 1];
     for (let i = this.mips.length - 2; i >= 0; i--) { const u = this.mUp.uniforms; u.t.value = up.texture; u.b.value = this.mips[i].texture; u.px.value.set(1 / up.width, 1 / up.height); this.pass(this.mUp, this.ups[i]); up = this.ups[i]; }
-    const u = this.mGrade.uniforms; u.t.value = this.rt.texture; u.d.value = D; u.a.value = this.ao2.texture; u.b.value = up.texture; u.m1.value = this.mips[0].texture; u.m2.value = (this.mips[1] ?? this.mips[0]).texture;
+    // nothing spills from a sun behind the eye or well off the picture
+    let shK = 0; if (o.sun && this.bloomOn && this.mips.length > 2) {
+      const p = this.toSun.copy(o.sun).transformDirection(cam.matrixWorldInverse), k = Math.min(1, Math.max(0, (-p.z - 0.55) / 0.25)) * (o.sunK ?? 1);
+      if (k > 0.01) { shK = k * 0.55; p.copy(cam.position).addScaledVector(o.sun, 1000).project(cam); const m = this.mips[1], q = this.mShaft.uniforms; this.shaft ??= new THREE.WebGLRenderTarget(m.width, m.height, { type: THREE.HalfFloatType, depthBuffer: false }); q.t.value = this.mips[0].texture; q.d.value = D; q.sun.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5); q.aspect.value = cam.aspect; this.pass(this.mShaft, this.shaft); }
+    }
+    const u = this.mGrade.uniforms; u.sh.value = (shK ? this.shaft! : this.rt).texture; u.shK.value = shK; u.t.value = this.rt.texture; u.d.value = D; u.a.value = this.ao2.texture; u.b.value = up.texture; u.m1.value = this.mips[0].texture; u.m2.value = (this.mips[1] ?? this.mips[0]).texture;
     u.bloom.value = this.bloomOn ? 0.012 + 0.03 * o.night : 0; u.aoK.value = this.aoOn ? 1 - 0.4 * o.night : 0; u.night.value = o.night; u.soft.value = Math.max(o.night, o.soft); u.dof.value = o.sharp ? 0 : this.dof * this.dofMax; u.time.value = o.time; u.expo.value = o.expo; u.near.value = cam.near; u.far.value = cam.far; u.foc.value = o.dist; u.flash.value = o.flash;
     this.pass(this.mGrade, this.ldr);
     let out = this.ldr; if (this.edgeK > 0 && this.edges) { try { out = this.drawEdges(cam, this.edges, o.time, o.dist); } catch (e) { console.warn('edge stage off:', e); this.edges = null; this.edgeK = 0; this.edgeFailed = true; } }

@@ -70,7 +70,11 @@ Google's 3D Tiles and Street View are not used: [their terms](https://cloud.goog
 
 ## Walk a street
 
-Press the walking figure in the toolbar, or G, and pick Market, Valencia or Lombard Street to walk its length. A walk begins at eye level; **Above** lifts it over the street. The fronts you pass are drawn, not photographed: they do not show what a building really looks like. The ground follows a 31 m grid, so Lombard's crooked block is smoother than the real one.
+Press the walking figure in the toolbar, or G, and pick Market, Valencia or Lombard Street to walk its length. A walk begins at eye level, in the right-hand lane as if you were driving, and slows behind a car in front. **Above** lifts it over the street. The fronts you pass are drawn, not photographed: they do not show what a building really looks like. The ground follows a 31 m grid, so Lombard's crooked block is smoother than the real one.
+
+Street lamps, hydrants, meters, benches and other street furniture beside the walk are invented, like the parked cars. So are the road's cracks and patches. Raised curbs follow the city's curb map, without ramps. That map leaves out the Presidio, so on Lombard Street west of Lyon the curbs are worked out from OpenStreetMap's road and footpaths, and no cars are parked there. There are no traffic signals, because the simulated cars would not obey them.
+
+A walk has sound: passing cars, footsteps, rain, wind and birds, all made in the page with no recordings. **Sound** on the walk's card turns it off, and the page remembers.
 
 The paths come from OpenStreetMap and go inside the page's script, because the published site is close to its host's limit on files. To change them, edit the list in `cities/sfbayarea/walks.py` and run:
 

@@ -27,7 +27,7 @@ void main(){ vec4 A=floor(attr*255.+.5); vec4 w=modelMatrix*vec4(pos4.xyz,1.); v
 
 const FRAG = COMMON_FRAG + /* glsl */ `
 varying vec3 vW; varying float vAlong; varying float vMat; varying float vW8; varying float vInfo; varying float vAcross; varying vec2 vL;
-uniform vec3 uPal[${PAL.length}]; uniform float uMode,uCarNear,uWalk; uniform vec2 uFarO; uniform float uMaskLo;
+uniform vec3 uPal[${PAL.length}]; uniform float uMode,uCarNear; uniform vec2 uFarO; uniform float uMaskLo;
 ${PHOTO_FRAG}
 ${'' /* runway axes from city.json thresholds (x, z of each end); markings measure from them, not from the baked ribbon */}
 uniform vec4 uRwy[8]; uniform float uRwyN, uRwyHW;
@@ -35,13 +35,44 @@ uniform vec4 uRwy[8]; uniform float uRwyN, uRwyHW;
 vec3 rwyAt(vec2 p){ vec3 best=vec3(-1.,1e9,0.); for(int i=0;i<8;i++){ if(float(i)>=uRwyN) break; vec4 r=uRwy[i]; vec2 a=r.xy, b=r.zw, d=b-a; float L=length(d); vec2 u=d/L; float t=dot(p-a,u), o=dot(p-a,vec2(-u.y,u.x));
   if(t>-60.&&t<L+60.&&abs(o)<abs(best.y)) best=vec3(min(t,L-t),o,L); } return best; }
 float band(float x,float c,float w,float aa){return 1.-smoothstep(w,w+aa,abs(x-c));}
+#ifdef WALK
+${'' /* ---- what a street is made of, close to. Each leaves the surface's colour, the way it faces and how rough it is; the detail goes as a pixel outgrows it */}
+vec3 bump(vec3 N,vec2 p,float k){ float e=.004, n=noise(p); return normalize(N+vec3(n-noise(p+vec2(e,0.)),0.,n-noise(p+vec2(0.,e)))*k); }
+void asphalt(inout vec3 alb,inout vec3 N,inout float rgh,float px,float d,float lw,float n){
+  vec2 q=vW.xz; float grain=smoothstep(.03,.005,px), near=smoothstep(.3,.05,px), big=noise(q*.021), mid=noise(q*.13+.3), g=noise(q*1.3)*.6+noise(q.yx*2.9+.4)*.4;
+  alb=vec3(.150,.148,.146)*(.80+.26*big+.16*mid); alb*=1.+(g-.5)*.75*grain; rgh=.86+.08*(mid-.5);
+  if(n>.5){ ${'' /* a lane of its own: tyres polish two tracks, drips darken the middle, and the road has been dug up and patched */}
+    float at=fract((d+lw*n*.5)/lw)*lw-lw*.5, in_=step(abs(d),lw*n*.5), off=(abs(at)-.78)/.26, track=exp(-off*off)*in_, drip=exp(-at*at/.09)*in_*smoothstep(.35,.75,noise(vec2(vAlong*.03,at*.05)+q*.002));
+    alb*=1.+.14*track-.24*drip; rgh-=.13*track+.10*drip;
+    float cell=floor(vAlong/27.), r=h21(vec2(cell,floor(d/lw+n*.5)+vW8)), l=fract(vAlong/27.)*27.-13.5; vec2 cut=abs(vec2(l,at-(r-.5)*.8))-vec2(1.2+r*4.,.5+.6*fract(r*7.)); float patchy=step(.62,r)*in_*smoothstep(px,-px,max(cut.x,cut.y)), lip=step(.62,r)*in_*smoothstep(.035+px,.01,abs(max(cut.x,cut.y)))*near;
+    alb=mix(alb,vec3(.098,.097,.098)*(.85+.3*g),patchy*.85); alb*=1.-.5*lip; rgh=mix(rgh,.8,patchy);
+    ${'' /* cracks sealed with tar, dark and smooth: one between lanes, and some across */}
+    float wob=(noise(vec2(vAlong*.021,vW8))-.5)*.5+(noise(vec2(vAlong*.17,.3))-.5)*.12, c0=floor(vAlong/11.), has=step(.45,h21(vec2(c0,vW8+3.))), y=fract(vAlong/11.)*11.-5.5+(noise(vec2(d*.05,c0*.37))-.5)*2.2+(noise(vec2(d*.4,c0*.7))-.5)*.3;
+    float seam=smoothstep(.034+px,.018,abs(abs(at)-lw*.5+.3+wob))*step(.5,noise(vec2(vAlong*.006,floor(d/lw)*.31+.2))), tar=max(seam,smoothstep(.034+px,.018,abs(y))*has)*in_*smoothstep(.2,.05,px); alb*=1.-.5*tar; rgh=mix(rgh,.5,tar);
+    ${'' /* an iron cover, with rings cast in it */}
+    float r2=h21(vec2(cell+31.,floor(d/lw+n*.5)+vW8)); if(r2>.6){ float c=length(vec2(l+7.*(r2-.8)*5.,at)), iron=smoothstep(.36+px,.36-px,c), rings=smoothstep(.25,.4,abs(fract(c*11.)-.5))*near; alb=mix(alb,vec3(.085,.078,.072)*(.7+.6*rings),iron); alb*=1.-.55*smoothstep(.03+px,.0,abs(c-.38))*near; rgh=mix(rgh,.46+.2*rings,iron); }
+  }
+  N=bump(N,q*1.3,1.9*grain);
+}
+void paving(inout vec3 alb,inout vec3 N,inout float rgh,float px,float part,float turn){
+  vec2 q=vW.xz+vW.y*vec2(.8,.6); float near=smoothstep(.12,.02,px), g=noise(q*1.7), tone=noise(q*.06); rgh=.88;
+  if(part>1.5){ alb=vec3(.29,.285,.27)*(.72+.35*tone+.2*(g-.5)*near); rgh=.8; }
+  else if(part>.5){ alb=vec3(.40,.39,.365)*(.76+.3*tone+.22*(g-.5)*near); alb*=mix(1.,.72+.28*smoothstep(-.02,.1,N.y),near); rgh=.78; }
+  else { ${'' /* poured in squares three feet across, scored between, with a few laid later than the rest and old gum */}
+    float a=turn*1.5708/252.; mat2 R=mat2(cos(a),-sin(a),sin(a),cos(a)); vec2 s=R*q/.914, id=floor(s), f=abs(fract(s)-.5); float r=h21(id), line=smoothstep(.4965-px*.9,.4965+.001,max(f.x,f.y))*near, r2=h21(floor(s/3.)+9.);
+    alb=vec3(.375,.362,.335)*(.80+.24*tone)*(1.+(r-.5)*.13*near)*mix(1.,.86,step(.8,r2)); alb*=1.+(g-.5)*.34*near; alb*=1.-.5*line; float gum=smoothstep(.022,.014,length(fract(s*3.)-.2-.6*vec2(fract(r*31.),fract(r*57.)))/3.)*step(.72,h21(floor(s*3.)))*near; alb*=1.-.35*gum; rgh-=.12*gum; N=bump(N,q*1.7,.8*near); }
+}
+#endif
 void main(){
   int m=int(vMat+.5);
   ${'' /* far tiles give way, cell by cell, to loaded near tiles */}
   REFLCLIP
   if(uMode>1.5&&farMasked(vL,uMaskLo)) discard;
   float px=max(length(dFdx(vW)),length(dFdy(vW)));
-  vec3 alb=uPal[m]; vec3 N=terrainN(vW.xz,2.1); float rough=noise(vW.xz*.011)*.6+noise(vW.xz*.0017)*.4; vec3 emit=vec3(0.); float road=0.;
+  vec3 alb=uPal[m]; vec3 N=terrainN(vW.xz,2.1); float rough=noise(vW.xz*.011)*.6+noise(vW.xz*.0017)*.4; vec3 emit=vec3(0.); float road=0., rgh=.9, thin=1.;
+  #ifdef WALK
+  bool street=px<2.5;
+  #endif
   bool veg=(m>=1&&m<=6)||m==8||m==18||m==24||m==25;
   if(m==21||m==38||m>40||m==20&&abs(normalize(cross(dFdx(vW),dFdy(vW))).y)<.4){ N=normalize(cross(dFdx(vW),dFdy(vW))); if(m==21) alb*=.82+.18*step(.12,fract(vW.y*.8)); }
   if(veg||m==10||m==13){
@@ -54,7 +85,10 @@ void main(){
   if(m==7) alb*=.95+.1*rough;
   if(m>=28&&m<=34||m==39){
     road=1.; float ax=abs(vAcross), hw=vW8*.5, d=vAcross*hw, aa=px*.9; float n=floor(mod(vInfo,16.)+.5), one=step(15.5,mod(vInfo,32.));
-    alb*=.94+.1*noise(vW.xz*.021);
+    alb*=.94+.1*noise(vW.xz*.021); bool stroke=m==30&&vInfo>240.5;
+    #ifdef WALK
+    if(street&&m>=30&&m<=32){ float k=stroke||vInfo>239.?0.:max(n,1.), w=(hw*2.-(m==32?2.4:m==31?1.6:2.))/max(k,1.); vec3 was=alb; asphalt(alb,N,rgh,px,d,w,k); alb=mix(alb,was*.62,smoothstep(.8,2.5,px)); }
+    #endif
     ${'' /* paint of its own along a stroke (tools/bake/markings.py), clear of which the road shows */}
     if(m==30&&vInfo>240.5){
       float k=floor(vInfo+.5)-241.; bool lane=k<2.5||k>6.5, yel=k>.5&&k<1.5||k>6.5;
@@ -64,7 +98,11 @@ void main(){
       if(k>2.5&&k<4.5) a=1.-smoothstep(.3,.3+aa,abs(fract(vAlong/1.2)-.5)*1.2);
       if(k>3.5&&k<5.5) a=max(a,band(ax*hw,hw-.16,.14,aa));
       if(k>5.5&&k<6.5) a=1.;
-      a*=vis*(.72+.2*noise(vW.xz*1.7)); if(a<.04) discard; alb=mix(alb,yel?vec3(.86,.66,.2):vec3(.93,.91,.86),a);
+      a*=vis*(.72+.2*noise(vW.xz*1.7)); ${'' /* tyres have worn the paint off the high stones */}
+      #ifdef WALK
+      if(street) a*=1.-.42*smoothstep(.52,.70,noise(vW.xz*.9)*.55+noise(vW.xz*.11)*.45)*smoothstep(.12,.02,px);
+      #endif
+      if(a<.04) discard; vec3 pc=yel?vec3(.86,.66,.2):vec3(.93,.91,.86); if(uWalk>.5) pc*=.72; alb=mix(alb,pc,a); rgh=mix(rgh,.55,a);
     } else if(m>=30&&m<=32){
       float qx=uWalk>.5?length(vec2(dFdx(d),dFdy(d))):px, vis=smoothstep(1.3,.25,qx), dash=uWalk>.5?mix(step(.6,fract(vAlong/12.)),.4,smoothstep(2.,6.,px)):step(.6,fract(vAlong/12.)); aa=qx*.9; vec3 wl=vec3(.93,.91,.86), yl=vec3(.86,.66,.2);
       float lw=(hw*2.-(m==32?2.4:m==31?1.6:2.))/max(n,1.);
@@ -92,8 +130,15 @@ void main(){
     }
     if(m==39) alb=mix(vec3(.52,.36,.31),vec3(.45),.35);
   }
+  ${'' /* from the tile's own middle: so far from the city's, a millimetre is lost in rounding */}
+  #ifdef KERB
+  if(vW8>.5){ vec3 l=vec3(vL.x,vW.y,vL.y); N=normalize(cross(dFdx(l),dFdy(l))); if(dot(N,cameraPosition-vW)<0.) N=-N; }
+  if(street) paving(alb,N,rgh,px,vW8,vInfo);
+  #elif defined(WALK)
+  if(street&&m==27) paving(alb,N,rgh,px,0.,0.);
+  #endif
   ${'' /* down on a street, tracks laid in the road are two rails and the road shows between them */}
-  if(m==35&&vInfo>.5&&uWalk>.5){ if(abs(abs(vAcross*1.5)-.72)>.05+min(px*.5,.12)) discard; alb=vec3(.30,.30,.31); road=.5; }
+  if(m==35&&vInfo>.5&&uWalk>.5){ if(abs(abs(vAcross*1.5)-.72)>.05+min(px*.5,.12)) discard; alb=vec3(.19,.185,.18); road=.5; rgh=.5; ${'' /* drawn wider far off than it is, a rail gives back no more light for that */} thin=.05/(.05+min(px*.5,.12)); }
   else if(m==35){ road=.3; float vis=smoothstep(1.4,.3,px); float tie=step(.55,fract(vAlong/1.6)); float ra=band(abs(vAcross*1.5),.72,.06,px*.6); alb=mix(mix(alb,vec3(.50,.46,.40),.5),mix(vec3(.52,.47,.41)*(.75+.35*tie),vec3(.40,.38,.37),ra),vis); }
   ${'' /* the aerial photograph (photo.ts), where there is one; walls keep their colour */}
   ${'' /* on a street walk the road stays as drawn: a photograph from the air is a blur there, and hides the lines */}
@@ -101,7 +146,16 @@ void main(){
   ${'' /* winter */}
   float plow=road>.5?mix(.55,.12,smoothstep(28.5,31.5,float(m))):1.; float sn=uSnow*plow*smoothstep(.2,.75,N.y)*(.72+.28*smoothstep(.2,.7,rough)); if(m==26||m==37) sn*=.15;
   alb=mix(alb,vec3(.86,.88,.92),clamp(sn,0.,1.)); alb*=1.-.34*uWet*(1.-sn)*(road>.5||!veg?1.:.45);
+  #ifdef WALK
+  bool hard=street&&(m==27||m>=29&&m<=32||m==39||m==35&&road>.4);
+  ${'' /* rain fills the low places: there the road is a mirror, and between them only smoother */}
+  if(hard){ float pool=smoothstep(.50,.66,noise(vW.xz*.037)*.6+noise(vW.xz*.19)*.4)*step(.9,N.y+.1); rgh=mix(rgh,mix(rgh*.52,.10,pool),uWet*(1.-sn)); N=normalize(mix(N,vec3(0.,1.,0.),pool*uWet*.85)); }
+  #endif
   vec3 c=lit(alb,N,vW,1.);
+  #ifdef WALK
+  if(hard){ vec3 V=normalize(cameraPosition-vW); float f0=m==35?.22:.04; c+=(uSunCol*sunSeen*gloss(N,V,uSunDir,rgh,f0)+skyGloss(N,V,rgh,f0))*(1.-sn)*thin+lampLight(alb,N,V,vW,rgh,f0); }
+  else
+  #endif
   if(uWet>.02&&!veg&&sn<.5){ vec3 V=normalize(cameraPosition-vW); vec3 R=reflect(-V,normalize(N+vec3(noise(vW.xz*.09)-.5,0.,noise(vW.zx*.09+.4)-.5)*.05)); float fr=.03+.6*pow(1.-max(V.y,0.),5.); c+=sky(R)*fr*uWet*(road>.5?1.:.35); }
   ${'' /* street lamps */}
   if(road>.5&&m!=33&&m!=34&&uLamps>.01){
@@ -111,8 +165,9 @@ void main(){
     ${'' /* the filled road between mapped curbs is lit evenly, and on a street walk the lanes fade into it */}
     float even=vInfo>239.&&vInfo<241.?1.:uWalk>.5&&(m==30||m==31)?smoothstep(.45,1.,abs(vAcross)):0.; lum=mix(lum,.24,even); k=mix(k,.56,even); if(m==30&&vInfo>240.5){ lum=.45; k=.56; }
     vec3 lc=m==32?vec3(1.,.70,.40):mix(vec3(1.,.62,.30),vec3(1.,.83,.60),smoothstep(.35,.65,noise(vW.xz*.0006+.37)));
-    emit+=lc*lum*k*uLamps*.8*(alb+.12);
-  } else if(uLamps>.01&&(m==27||m==16||m==17||m==19||m==20||m==11)) emit+=vec3(1.,.75,.5)*alb*uLamps*(m==19?.22:m==27?.09:.045);
+    ${'' /* where the lamps have posts they light the road themselves (lampLight) */}
+    emit+=lc*lum*k*uLamps*.8*(alb+.12)*(1.-.85*lampSeen);
+  } else if(uLamps>.01&&(m==27||m==16||m==17||m==19||m==20||m==11)) emit+=vec3(1.,.75,.5)*alb*uLamps*(m==19?.22:m==27?.09:.045)*(1.-.6*lampSeen);
   ${'' /* apron floodlights: sodium pools on a 70 m grid, so the stands read at night */}
   if(m==19&&uLamps>.01){ vec2 c=vW.xz/70.; vec2 f=fract(c)-.5; float pool=exp(-dot(f,f)*9.)*step(.35,h21(floor(c))); emit+=vec3(1.,.72,.38)*alb*pool*uLamps*.9; }
   ${'' /* representative traffic: simulated, density follows observed/typical conditions */}
@@ -145,14 +200,18 @@ const RWY = (() => {
   return { uRwy: { value: v }, uRwyN: { value: ends.length }, uRwyHW: { value: RUNWAY_HALF_WIDTH } };
 })();
 
-export function groundMaterial(mode: 'base' | 'overlay' | 'structure' | 'raised' | 'farraised' | 'far' | 'faroverlay') {
+export function groundMaterial(mode: 'base' | 'overlay' | 'structure' | 'kerb' | 'raised' | 'farraised' | 'far' | 'faroverlay') {
   const far = mode.startsWith('far'), ov = mode === 'overlay' || mode === 'faroverlay';
   const m = new THREE.ShaderMaterial({
     uniforms: { ...U, uPal: { value: col }, uMode: { value: far ? 2 : 0 }, uMaskLo: { value: 0 }, uFarO: { value: new THREE.Vector2() }, ...photoUniforms(), ...RWY },
     vertexShader: VERT, fragmentShader: FRAG, side: ov ? THREE.FrontSide : THREE.DoubleSide,
   });
+  if (mode === 'kerb') m.defines = { WALK: '', KERB: '' };
   if (ov) { m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -1.5; m.polygonOffsetUnits = -6; }
+  else if (mode === 'kerb') { /* a solid like any other: it hides the road behind it */ }
   else if (mode === 'structure') { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -1600; }
   else { m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 4; }
   return m;
 }
+/** Compiles the look of a street close to into the ground or the walls, or takes it out again: from above nobody sees it, and every pixel would pay for it. */
+export function forWalk(m: THREE.ShaderMaterial, on: boolean) { if (on) m.defines.WALK = ''; else delete m.defines.WALK; m.needsUpdate = true; }

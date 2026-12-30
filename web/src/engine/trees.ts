@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COMMON_FRAG, COMMON_VERT, U } from './env.ts';
+import { COMMON_FRAG, COMMON_VERT, POSTS, U } from './env.ts';
 import { CITY } from '../../../shared/city.ts';
 
 /** How a tree is drawn. Kinds come from tools/bake/trees.py: 0 not known, 1 broad, 2 round, 3 upright, 4 small and flowering,
@@ -304,6 +304,7 @@ export const firDepth = new THREE.ShaderMaterial({ uniforms: { ...U, ...treeUnif
 
 export const lampMaterial = new THREE.ShaderMaterial({
   uniforms: { ...U }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  vertexShader: COMMON_VERT + `uniform float uPx; varying float vA; void main(){ vec4 w=modelMatrix*vec4(position.xyz,1.); w.y+=7.5; vec4 mv=viewMatrix*w; gl_Position=projectionMatrix*mv; float s=2.4/(uPx*-mv.z); gl_PointSize=clamp(s,1.6,22.); vA=min(1.,s/1.6); }`,
+  // on a street walk the lamps beside the walk have posts and heads of their own (live/dressing.ts)
+  vertexShader: COMMON_VERT + `uniform float uPx,uPostN; uniform vec2 uPost[${POSTS}]; varying float vA; void main(){ vec4 w=modelMatrix*vec4(position.xyz,1.); w.y+=7.5; for(int i=0;i<${POSTS};i++){ if(float(i)>=uPostN) break; if(distance(w.xz,uPost[i])<28.){ gl_Position=vec4(2.,2.,2.,1.); return; } } vec4 mv=viewMatrix*w; gl_Position=projectionMatrix*mv; float s=2.4/(uPx*-mv.z); gl_PointSize=clamp(s,1.6,22.); vA=min(1.,s/1.6); }`,
   fragmentShader: `precision highp float; uniform float uLamps; varying float vA; void main(){ vec2 p=gl_PointCoord*2.-1.; float d=dot(p,p); if(d>1.) discard; gl_FragColor=vec4(vec3(1.,.70,.40)*(exp(-d*5.)*1.2+exp(-d*28.)*3.2)*uLamps*vA,1.); }`,
 });

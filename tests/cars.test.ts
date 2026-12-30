@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { along, CLEAR, laneAt, parkCars, SHUT, Traffic, wayOf, type Walker } from '../web/src/live/cars.ts';
+import { along, CLEAR, driversLane, laneAt, parkCars, Traffic, wayOf, type Walker } from '../web/src/live/cars.ts';
 import { pavement, roadStrips, type Strip } from '../web/src/engine/tiles.ts';
 import { nearestOn, type Line } from '../web/src/engine/path.ts';
 
@@ -10,18 +10,22 @@ const strip = (pts: [number, number][], o: Partial<Strip> = {}): Strip => {
 const dice = (seed = 7) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 /** An avenue mapped in two pieces, a one-way street with a middle lane, and a side street across them. */
 const ROADS = [strip([[-200, 0], [0, 0]]), strip([[0, 0], [200, 0]]), strip([[-200, 60], [200, 60]], { lanes: 3, one: true, w: 12 }), strip([[50, -150], [50, 150]], { mat: 30 })];
-const run = (line: Line, low: boolean, seconds: number, each: (t: Traffic, w: Walker) => void) => { const t = new Traffic(dice()), w: Walker = { x: -40, z: line[0][1], line, low }; t.setRoads(ROADS, line); for (let i = 0; i < seconds * 30; i++) { w.x += 1.4 / 30; t.step(1 / 30, w, 250, 1, 80); each(t, w); } return t; };
+/** A visitor going east in the right-hand lane at `speed`, or as fast as the car ahead lets them. */
+const run = (line: Line, low: boolean, seconds: number, each: (t: Traffic, w: Walker) => void, speed = 1.4) => {
+  const t = new Traffic(dice()), w: Walker = { x: -190, z: line[0][1] + driversLane(ROADS, line, 10, 1)!, line, low, dx: 1, dz: 0, v: speed }; t.setRoads(ROADS);
+  for (let i = 0; i < seconds * 30 && w.x < 190; i++) { w.v = Math.min(speed, Math.max(0, (t.room(w.x, w.z, 1, 0) - 5) * 0.8)); w.x += w.v / 30; t.step(1 / 30, w, 250, 1, 80); each(t, w); } return t;
+};
 const AVENUE: Line = [[-200, 0], [200, 0]], ONE_WAY: Line = [[-200, 60], [200, 60]];
 
 describe('cars round a visitor on a street', () => {
-  it('keep to the right, and never drive where the visitor walks', () => {
+  it('keep to the right', () => {
     let seen = 0;
     for (const line of [AVENUE, ONE_WAY]) run(line, true, 40, (t) => {
-      for (const c of t.cars) { const level = Math.abs(c.dx) > 0.9; seen++; if (level) expect(nearestOn(line, c.x, c.z).off).toBeGreaterThan(SHUT); if (level && c.on !== ROADS[2]) expect(c.z * c.dx).toBeGreaterThan(0); if (c.on === ROADS[2]) expect(c.dx).toBeGreaterThan(0.9); }
+      for (const c of t.cars) { const level = Math.abs(c.dx) > 0.9; seen++; if (level && c.on !== ROADS[2] && !c.ex && Math.abs(c.off - laneAt(c.on, c.lane)) < 0.3) expect(c.z * c.dx).toBeGreaterThan(0); if (c.on === ROADS[2]) expect(c.dx).toBeGreaterThan(0.9); }
     });
     expect(seen).toBeGreaterThan(1000);
   });
-  it('stay in their lane, but for the room they give the visitor', () => {
+  it('stay in their lane', () => {
     run(ONE_WAY, false, 30, (t) => { for (const c of t.cars) if (c.on === ROADS[0] || c.on === ROADS[3]) expect(Math.abs(c.off - laneAt(c.on, c.lane))).toBeLessThan(0.3); });
   });
   it('go on from one piece of a road to the next without a jump', () => {
@@ -30,20 +34,49 @@ describe('cars round a visitor on a street', () => {
     expect(crossed).toBeGreaterThan(2);
   });
   it('do not run into the one in front, or into a visitor in the road', () => {
-    run(AVENUE, true, 60, (t, w) => {
+    for (const speed of [0, 1.4, 7, 21]) run(AVENUE, true, 40, (t, w) => {
       for (const c of t.cars) { expect(Math.hypot(c.x - w.x, c.z - w.z)).toBeGreaterThanOrEqual(CLEAR); for (const o of t.cars) if (o !== c && o.on === c.on && o.lane === c.lane) expect(Math.abs(o.s - c.s)).toBeGreaterThan(4.5); }
-    });
+    }, speed);
+  });
+  it('are never gone at a stroke, however fast the visitor goes', () => {
+    for (const speed of [0, 1.4, 7, 21]) { let was = new Map<object, { d: number; here: number }>(); run(AVENUE, true, 40, (t, w) => {
+      const now = new Map(t.cars.map((c) => [c as object, { d: Math.hypot(c.x - w.x, c.z - w.z), here: c.here }])); for (const [c, o] of was) if (!now.has(c)) expect(o.d > 240 || o.here < 0.1).toBe(true); for (const [c, o] of now) if (was.size && !was.has(c)) expect(o.here).toBeLessThan(0.1); was = now;
+    }, speed); }
+  });
+  it('make way for a visitor who turns round, and count as in the way of a step back', () => {
+    const t = new Traffic(dice()), w: Walker = { x: 0, z: 1.6, line: AVENUE, low: true }; t.setRoads(ROADS); for (let i = 0; i < 300; i++) t.step(1 / 30, w, 250, 1, 80);
+    const behind = t.cars.filter((c) => c.x < 0 && c.x > -30 && Math.abs(c.z - w.z) < 1 && c.dx > 0.9); expect(behind.length).toBeGreaterThan(0); expect(t.room(0, w.z, -1, 0, true)).toBeLessThan(30); expect(t.room(0, w.z, -1, 0)).toBe(Infinity);
+    w.z = -1.6; w.moved = true; t.step(1 / 30, w, 250, 1, 80); expect(t.cars.every((c) => Math.hypot(c.x - w.x, c.z - w.z) > 7.5)).toBe(true);
+  });
+  it('turn where the road ahead ends at another, and turn round where there is none', () => {
+    const tee = [strip([[-150, 0], [0, 0]]), strip([[0, 0], [0, 150]]), strip([[0, 0], [0, -150]])], t = new Traffic(dice()), was = new Map<object, { x: number; z: number; dx: number; dz: number; on: Strip }>(), w = { x: 0, z: 40, line: [[0, -150], [0, 150]] as Line, low: false }; let turned = 0; t.setRoads(tee);
+    for (let i = 0; i < 2400; i++) { t.step(1 / 30, w, 300, 1, 30); for (const c of t.cars) { const p = was.get(c); expect(c.leaving).toBe(false); if (p) { expect(Math.hypot(c.x - p.x, c.z - p.z)).toBeLessThan(0.6); expect(c.dx * p.dx + c.dz * p.dz).toBeGreaterThan(0.9); if (p.on !== c.on) turned++; } was.set(c, { x: c.x, z: c.z, dx: c.dx, dz: c.dz, on: c.on }); } }
+    expect(turned).toBeGreaterThan(3);
+  });
+  it('are where they were after a step, and make way when the visitor is set down elsewhere', () => {
+    const t = new Traffic(dice()), w: Walker = { x: -100, z: 1.6, line: AVENUE, low: true }; t.setRoads(ROADS); t.step(1 / 30, w, 250, 1, 80); w.x = 60; t.step(1 / 30, w, 250, 1, 80); expect(t.cars.length).toBeGreaterThan(5); expect(t.cars.every((c) => Math.hypot(c.x - w.x, c.z - w.z) > 8)).toBe(true);
   });
   it('take turns where two roads run into one', () => {
     for (let seed = 1; seed < 9; seed++) {
-      const fork = [strip([[-200, 20], [0, 0]], { one: true }), strip([[-200, -20], [0, 0]], { one: true }), strip([[0, 0], [250, 0]], { one: true })], t = new Traffic(dice(seed)), line: Line = [[-200, 90], [200, 90]]; t.setRoads(fork, line);
+      const fork = [strip([[-200, 20], [0, 0]], { one: true }), strip([[-200, -20], [0, 0]], { one: true }), strip([[0, 0], [250, 0]], { one: true })], t = new Traffic(dice(seed)), line: Line = [[-200, 90], [200, 90]]; t.setRoads(fork);
       for (let i = 0; i < 1200; i++) { t.step(1 / 30, { x: 0, z: 90, line, low: false }, 260, 1, 80); for (const c of t.cars) for (const o of t.cars) if (o !== c && o.on === c.on && o.lane === c.lane) expect(Math.abs(o.s - c.s)).toBeGreaterThan(4.5); }
     }
   });
   it('thin out in the small hours, and go when the walk ends', () => {
-    const busy = run(AVENUE, false, 1, () => {}), quiet = new Traffic(dice()); quiet.setRoads(ROADS, AVENUE); quiet.step(1 / 30, { x: 0, z: 0, line: AVENUE, low: false }, 250, 0.1, 80);
+    const busy = run(AVENUE, false, 1, () => {}), quiet = new Traffic(dice()); quiet.setRoads(ROADS); quiet.step(1 / 30, { x: 0, z: 0, line: AVENUE, low: false }, 250, 0.1, 80);
     expect(quiet.cars.length).toBeLessThan(busy.cars.length / 3); busy.clear(); expect(busy.cars).toEqual([]);
   });
+});
+
+describe('the lane a visitor drives in', () => {
+  it('is on the right, whichever way they go', () => { expect(driversLane(ROADS, AVENUE, 100, 1)).toBeCloseTo(laneAt(ROADS[0], 1)); expect(driversLane(ROADS, AVENUE, 100, -1)).toBeCloseTo(laneAt(ROADS[0], 1)); });
+  it('is the next one in beside an island', () => expect(driversLane(ROADS, ONE_WAY, 100, 1, (_, z) => z < 62.5)).toBeCloseTo(laneAt(ROADS[2], 1)));
+  it('is the outer one of several', () => expect(driversLane(ROADS, ONE_WAY, 100, 1)).toBeCloseTo(laneAt(ROADS[2], 2)));
+  it('is on the other half of a divided street, going the other way', () => {
+    const halves = [strip([[-200, 0], [200, 0]], { one: true }), strip([[200, -10], [-200, -10]], { one: true })]; expect(driversLane(halves, AVENUE, 100, 1)).toBeCloseTo(laneAt(halves[0], 1)); expect(driversLane(halves, AVENUE, 100, -1)).toBeCloseTo(10 + laneAt(halves[1], 1));
+  });
+  it('is the nearest there is where nobody may drive that way', () => { const q = strip([[-200, 0], [200, 0]], { one: true, lanes: 1, w: 5 }); expect(driversLane([q], AVENUE, 100, -1)).toBeCloseTo(0); });
+  it('is not known before the road is', () => expect(driversLane([], AVENUE, 100, 1)).toBeNull());
 });
 
 describe('parked cars', () => {
@@ -60,6 +93,7 @@ describe('parked cars', () => {
     const near = parkCars(ROADS, 0, 0, 260, [[-200, -4], [200, -4]]); expect(near.every((p) => Math.abs(p.z + 4) > CLEAR + 1)).toBe(true); expect(near.length).toBeLessThan(parked.length);
     const halves = parkCars([strip([[-200, 0], [200, 0]], { one: true }), strip([[200, -14], [-200, -14]], { one: true })], 0, 0, 260); expect(halves.length).toBeGreaterThan(20); expect(halves.every((p) => p.z > 0 || p.z < -14)).toBe(true);
   });
+  it('leave alone the ground a city keeps clear', () => { const some = parkCars(ROADS, 0, 0, 260, undefined, undefined, (x) => x < 0); expect(some.length).toBeGreaterThan(5); expect(some).toEqual(parked.filter((p) => p.x >= 0)); });
   it('are the same ones every time', () => { expect(parkCars(ROADS, 0, 0, 260)).toEqual(parked); });
 });
 

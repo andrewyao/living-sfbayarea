@@ -38,7 +38,7 @@ Also worth doing:
 - Bus predictions, vehicle history ribbons, per-route pages.
 - The time slider, further: years for the other towns, better dates than the assessor's for old buildings, and the streets and
   shoreline of the year, not only its buildings.
-- Sound: an optional ambient mix driven by weather, harbor and traffic.
+- Sound beyond the street walks: an optional ambient mix driven by weather, harbor and traffic.
 
 ## Breadth
 

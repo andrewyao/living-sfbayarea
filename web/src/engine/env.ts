@@ -3,6 +3,10 @@ import * as THREE from 'three';
 /** Uniforms shared by reference across every material in the city. */
 const v3 = (x = 0, y = 0, z = 0) => ({ value: new THREE.Vector3(x, y, z) });
 const f = (v = 0) => ({ value: v });
+/** Lamps that light a street at once. */
+export const LAMPS = 12;
+/** Posts that can stand near a visitor. */
+export const POSTS = 32;
 export const U = {
   uSunDir: v3(0.4, 0.7, 0.3), uSunCol: v3(2.6, 2.4, 2.1), uSkyCol: v3(0.5, 0.6, 0.75), uGndCol: v3(0.3, 0.28, 0.25),
   uHorizon: v3(0.8, 0.85, 0.9), uZenith: v3(0.3, 0.5, 0.8), uFogCol: v3(0.8, 0.85, 0.9), uFogDen: f(0.00002), uHaze: f(0), uFocusDist: f(5000),
@@ -10,14 +14,16 @@ export const U = {
   uShadowMap: { value: null as THREE.Texture | null }, uShadowMat: { value: new THREE.Matrix4() }, uShadowOn: f(1), uShadowTexel: f(1 / 4096), uShadowWorld: f(1),
   uNoise: { value: null as THREE.Texture | null }, uHeight: { value: null as THREE.Texture | null }, uHeightBox: { value: new THREE.Vector4(0, 0, 1, 1) },
   uCloudOff: { value: new THREE.Vector2() }, uCloud: f(0.2), uWind: { value: new THREE.Vector2(1, 0) }, uTide: f(0), uWave: f(0.4),
-  uRefl: f(0), uReflOn: f(0), uReflTex: { value: null as THREE.Texture | null }, uRes: { value: new THREE.Vector2(1, 1) }, uTraffic: f(0.5), uTrafficOn: f(1), uCarNear: f(0), /** 1 during a street walk */ uWalk: f(0), uXray: f(0), uPx: f(0.001), uMoonDir: v3(-0.4, 0.5, 0.2), uMoon: f(0), uFlash: f(0), uPlain: f(0),
+  uRefl: f(0), uReflOn: f(0), uReflTex: { value: null as THREE.Texture | null }, uRes: { value: new THREE.Vector2(1, 1) }, uTraffic: f(0.5), uTrafficOn: f(1), uCarNear: f(0), /** 1 during a street walk */ uWalk: f(0),
+  /** street lamps with posts round a visitor (live/dressing.ts): where each head is, and how strongly it counts */ uLampAt: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) }, uLampN: f(0), /** the walked street here: a point on it and its direction */ uStreet: { value: new THREE.Vector4(0, 0, 1, 0) }, /** where every post near the visitor stands */ uPost: { value: Array.from({ length: POSTS }, () => new THREE.Vector2()) }, uPostN: f(0),
+  uXray: f(0), uPx: f(0.001), uMoonDir: v3(-0.4, 0.5, 0.2), uMoon: f(0), uFlash: f(0), uPlain: f(0),
 };
 
 export const COMMON_FRAG = /* glsl */ `
 precision highp float; precision highp sampler2D; precision highp sampler2DShadow;
 uniform vec3 uSunDir,uSunCol,uSkyCol,uGndCol,uHorizon,uZenith,uFogCol,uMoonDir;
-uniform float uFogDen,uHaze,uFocusDist,uNight,uLamps,uTime,uHour,uWet,uSnow,uLeaf,uAutumn,uSpring,uGrass,uShadowOn,uShadowTexel,uShadowWorld,uCloud,uXray,uPx,uMoon,uFlash,uPlain,uTraffic,uTrafficOn,uTide,uWave,uRefl,uReflOn;
-uniform vec2 uCloudOff,uWind; uniform vec4 uHeightBox;
+uniform float uFogDen,uHaze,uFocusDist,uNight,uLamps,uTime,uHour,uWet,uSnow,uLeaf,uAutumn,uSpring,uGrass,uShadowOn,uShadowTexel,uShadowWorld,uCloud,uXray,uPx,uMoon,uFlash,uPlain,uTraffic,uTrafficOn,uTide,uWave,uRefl,uReflOn,uWalk,uLampN;
+uniform vec2 uCloudOff,uWind; uniform vec4 uHeightBox,uStreet,uLampAt[${LAMPS}];
 uniform sampler2DShadow uShadowMap; uniform sampler2D uNoise,uHeight; uniform mat4 uShadowMat;
 // true where a 4 km far tile must give way to a loaded 1 km tile. Integer maths, because floating-point powers of two are not exact on every GPU.
 bool farMasked(vec2 L,float mask){ vec2 c=floor((vec2(L.x,-L.y)+2000.)/1000.); if(c.x<0.||c.x>3.||c.y<0.||c.y>3.) return false; int b=int(c.y)*4+int(c.x); return ((int(mask+.5)>>b)&1)==1; }
@@ -44,18 +50,42 @@ float cloudAt(vec2 xz){
 }
 float cloudShadow(vec3 wp){ return 1.-.5*cloudAt(wp.xz-uSunDir.xz/max(uSunDir.y,.25)*1400.)*smoothstep(0.,.15,uCloud)*(1.-smoothstep(.8,1.,uCloud)); }
 vec3 sky(vec3 d){ float h=max(d.y,0.); vec3 c=mix(uHorizon,uZenith,1.-exp(-h*3.6)); float s=max(dot(d,uSunDir),0.); c+=uSunCol*(pow(s,350.)*1.2+pow(s,9.)*.055)*(1.-uCloud*.85); return c; }
+// the share of the sun lit() last found to reach its surface, for the highlight on the same surface
+float sunSeen=0.;
 vec3 lit(vec3 alb, vec3 N, vec3 wp, float ao){
-  float ndl=max(dot(N,uSunDir),0.); float sh=ndl>0.?shadowAt(wp,N)*cloudShadow(wp):0.;
+  float ndl=max(dot(N,uSunDir),0.); float sh=ndl>0.?shadowAt(wp,N)*cloudShadow(wp):0.; sunSeen=sh;
   vec3 amb=mix(uGndCol,uSkyCol,N.y*.5+.5);
   vec3 moon=vec3(.10,.14,.24)*uMoon*max(dot(N,uMoonDir),0.);
   return alb*(uSunCol*ndl*sh+(amb+moon)*ao+uFlash*vec3(1.6,1.7,2.1));
 }
+// ---- light at street level. rough: 0 a mirror, 1 chalk. f0: how much comes straight back, .04 for most things, more for bare metal
+float gloss(vec3 N,vec3 V,vec3 L,float rough,float f0){
+  vec3 H=normalize(V+L); float a=max(rough*rough,.004), a2=a*a, nl=max(dot(N,L),0.), nv=max(dot(N,V),.03), nh=max(dot(N,H),0.), d=nh*nh*(a2-1.)+1., k=a*.5;
+  return min(24.,nl*(f0+(1.-f0)*pow(1.-max(dot(V,H),0.),5.))*a2/(d*d)*.25/((nl*(1.-k)+k)*(nv*(1.-k)+k)));
+}
+// the sky as a surface gives it back. Walls stand along a street, so low down only its two ends are open
+vec3 skyGloss(vec3 N,vec3 V,float rough,float f0){
+  vec3 R=reflect(-V,N); float open=pow(abs(dot(normalize(R.xz+1e-4),uStreet.zw)),10.), seen=smoothstep(.02,.5,R.y+open*.45); vec3 s=mix(sky(vec3(R.x,abs(R.y),R.z)),uSkyCol,rough);
+  return mix(uGndCol*.55,s,seen)*(f0+(max(1.-rough,f0)-f0)*pow(1.-max(dot(N,V),0.),5.));
+}
+// how far the lamps with posts have taken over here from the light baked into the ground
+float lampSeen=0.;
+vec3 lampLight(vec3 alb,vec3 N,vec3 V,vec3 wp,float rough,float f0){
+  vec3 s=vec3(0.); if(uLamps<.01) return s;
+  for(int i=0;i<${LAMPS};i++){ if(float(i)>=uLampN) break; vec3 l=uLampAt[i].xyz-wp; float d2=dot(l,l); if(d2>2500.) continue; lampSeen=max(lampSeen,uLampAt[i].w*smoothstep(2500.,900.,d2)); vec3 L=l/sqrt(d2);
+    s+=(alb*max(dot(N,L),0.)*(.35+.65*max(L.y,0.))+gloss(N,V,L,max(rough,.12),f0))*uLampAt[i].w*smoothstep(2500.,900.,d2)*54./(d2+24.); }
+  return s*vec3(1.,.76,.47)*uLamps;
+}
+// a thing between the eye and the sun is lit round its rim
+vec3 rim(vec3 N,vec3 V){ return uSunCol*sunSeen*pow(1.-max(dot(N,V),0.),4.)*pow(max(dot(-V,uSunDir),0.),2.)*.5; }
 vec3 fog(vec3 c, vec3 wp, vec3 cam){
   float d=distance(wp,cam), k=1./(1.+uFocusDist/7000.); float x=max(0.,d-uFocusDist*.8);
   float f=1.-exp(-x*uFogDen*(.25+.75*k)); f=max(f,uHaze*(1.-exp(-d/uFocusDist*1.1))*(.35+.65*k)); f*=mix(1.,exp(-max(wp.y,0.)*.0016),.6);
   vec4 b=uHeightBox; float rim=min(min(wp.x-b.x,b.x+b.z-wp.x),min(wp.z-b.y,b.y+b.w-wp.z)); rim+=(noise(wp.xz*.00017)-.5)*400.;
   // Only past the baked city. An inset of a few kilometres blanked the clamped corners to flat grey while the lens was still over the tiles.
   f=max(f,smoothstep(180.,-2200.,rim));
+  // on a street the air toward a low sun is bright, and what stands in it goes pale
+  if(uWalk>.5) c+=uSunCol*pow(max(dot(normalize(wp-cam),uSunDir),0.),7.)*.07*(1.-exp(-d*.0022))*(1.-uCloud*.85);
   return mix(c,uFogCol,clamp(f,0.,1.));
 }
 vec3 terrainN(vec2 xz,float k){

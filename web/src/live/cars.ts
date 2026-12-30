@@ -1,21 +1,25 @@
 import * as THREE from 'three';
 import type { Engine } from '../engine/engine.ts';
 import { U } from '../engine/env.ts';
-import { nearestOn, type Line } from '../engine/path.ts';
+import { headingAt, nearestOn, pointAt, type Line } from '../engine/path.ts';
 import type { Strip } from '../engine/tiles.ts';
 import { CAR_LENGTH, carGeometry, type CarKind } from './car-shapes.ts';
 import { Batch } from './models.ts';
 
 /** The ground's own numbers (ground.ts), so painted and solid cars agree: metres a second, metres a car, and the share of those places filled. */
 const FLOW: Record<number, { speed: number; gap: number; fill: number; edge: number }> = { 30: { speed: 7.5, gap: 74, fill: 0.42, edge: 2 }, 31: { speed: 10, gap: 38, fill: 0.7, edge: 1.6 }, 32: { speed: 24, gap: 42, fill: 0.95, edge: 2.4 } };
-/** Room a visitor keeps from the middle of a passing car, and how near a lane may run before nobody drives in it. */
-export const CLEAR = 2.1, SHUT = 1.2;
+/** How near its own path something is in a car's way, and part of the room a walk needs from the parked ones. */
+export const CLEAR = 2.1;
+/** The share of the distance to the last car over which the farthest ones shrink away, and the seconds one takes to come or go with nowhere to do it out of sight. */
+const FADE = 0.12, FADES = 1.2;
+/** Metres between the two halves of a street, at most: past that it is another street. */
+const STREET = 14;
 /** Parked cars: one place every so many metres, how many are taken, and the room left at a corner. */
 const PLACE = 6.4, TAKEN = 0.72, CORNER = 7;
 export interface Spot { x: number; z: number; dx: number; dz: number }
-export interface Car extends Spot { on: Strip; lane: number; way: 1 | -1; s: number; v: number; off: number; pace: number; kind: CarKind; colour: number; gone: boolean }
+export interface Car extends Spot { on: Strip; lane: number; way: 1 | -1; s: number; v: number; off: number; pace: number; kind: CarKind; colour: number; gone: boolean; /** how far it is shown from where it drives, wearing off after a turn */ ex: number; ez: number; /** 0 before it has come, 1 when it is there */ here: number; /** it has nowhere to go on to */ leaving: boolean }
 export interface Parked extends Spot { kind: CarKind; colour: number }
-export interface Walker { x: number; z: number; line: Line; /** at eye level a car waits for the visitor */ low: boolean }
+export interface Walker { x: number; z: number; line: Line; /** at eye level the visitor is one more car in the lane */ low: boolean; /** the way they go, and the metres a second they would like to */ dx?: number; dz?: number; v?: number; /** set down here, not driven */ moved?: boolean }
 
 const len = (q: Strip) => q.s[q.s.length - 1], keyAt = (x: number, z: number) => `${Math.round(x / 2)},${Math.round(z / 2)}`;
 const COLOURS = ['#eceeee', '#eceeee', '#eceeee', '#b9bdc1', '#7f8489', '#4b4f54', '#2a2c30', '#121315', '#121315', '#7d1218', '#16305a', '#3b5a78'].map((c) => new THREE.Color(c));
@@ -34,8 +38,8 @@ export const wayOf = (q: Strip, lane: number): 1 | -1 => (q.one || lane >= q.lan
 /** The same place always gets the same car. */
 const chance = (x: number, z: number, k: number) => { const h = Math.sin(Math.round(x) * 12.9898 + Math.round(z) * 78.233 + k * 37.719) * 43758.5453; return h - Math.floor(h); };
 
-/** Cars standing along both sides of the ordinary streets near a point. They are invented: nobody publishes who is parked where. */
-export function parkCars(strips: Strip[], x: number, z: number, r: number, walk?: Line, paved: (x: number, z: number) => boolean = () => false): Parked[] {
+/** Cars standing along both sides of the ordinary streets near a point. They are invented: nobody publishes who is parked where. `kept` is ground where none may stand. */
+export function parkCars(strips: Strip[], x: number, z: number, r: number, walk?: Line, paved: (x: number, z: number) => boolean = () => false, kept: (x: number, z: number) => boolean = () => false): Parked[] {
   const out: Parked[] = [];
   for (const q of strips) {
     if (q.mat > 31 || q.link || len(q) < 20) continue;
@@ -46,7 +50,7 @@ export function parkCars(strips: Strip[], x: number, z: number, r: number, walk?
         // beside a mapped curb where there is one, if the lanes leave room; else at the edge of the lanes
         const edge = q.w / 2, on = (d: number) => paved(m.x - m.dz * side * d, m.z + m.dx * side * d); let curb = 0; if (on(edge + 0.3)) { curb = edge + 0.3; while (curb < edge + 9 && on(curb + 0.4)) curb += 0.4; if (curb < edge + 1.8) continue; }
         const off = side * (curb ? curb - 1.15 : edge + 0.2), px = m.x - m.dz * off, pz = m.z + m.dx * off;
-        if (chance(px, pz, 1) > TAKEN || (walk && nearestOn(walk, px, pz).off < CLEAR + 1.1) || strips.some((o) => o !== q && inTheWay(o, px, pz, m)) || (q.one && side < 0 && strips.some((o) => o !== q && facing(o, m)))) continue;
+        if (chance(px, pz, 1) > TAKEN || kept(px, pz) || (walk && nearestOn(walk, px, pz).off < CLEAR + 1.1) || strips.some((o) => o !== q && inTheWay(o, px, pz, m)) || (q.one && side < 0 && strips.some((o) => o !== q && facing(o, m)))) continue;
         if (out.some((o) => Math.hypot(o.x - px, o.z - pz) < PLACE * 0.85)) continue;
         const f = q.one ? 1 : side; out.push({ x: px, z: pz, dx: m.dx * f, dz: m.dz * f, kind: kindOf(chance(px, pz, 2)), colour: Math.floor(chance(px, pz, 3) * COLOURS.length) });
       }
@@ -73,38 +77,38 @@ function inTheWay(o: Strip, x: number, z: number, m: Spot): boolean {
 
 /** Cars driving the streets round a visitor. Each keeps to its lane, holds back from the one in front and goes on along the straightest road ahead. */
 export class Traffic {
-  cars: Car[] = []; private strips: Strip[] = []; private have = new Set<Strip>(); private ends = new Map<string, [Strip, 0 | 1][]>(); private shut = new Map<Strip, boolean[]>(); private line: Line | null = null;
+  cars: Car[] = []; private strips: Strip[] = []; private have = new Set<Strip>(); private ends = new Map<string, [Strip, 0 | 1][]>(); private was: { x: number; z: number; low: boolean } | null = null;
   constructor(private rnd: () => number = Math.random) {}
-  setRoads(strips: Strip[], line: Line) {
-    if (line !== this.line) { this.shut.clear(); this.line = line; }
+  setRoads(strips: Strip[]) {
     this.strips = strips; this.have = new Set(strips); this.ends.clear();
     for (const q of strips) for (const e of [0, 1] as const) { const i = e ? q.x.length - 1 : 0, k = keyAt(q.x[i], q.z[i]); this.ends.get(k)?.push([q, e]) ?? this.ends.set(k, [[q, e]]); }
     for (const c of this.cars) if (!this.have.has(c.on)) c.gone = true;
-    for (const q of this.shut.keys()) if (!this.have.has(q)) this.shut.delete(q);
   }
-  clear() { this.cars = []; this.strips = []; this.have.clear(); this.ends.clear(); this.shut.clear(); this.line = null; }
-  /** Lanes the walk itself runs along, where nobody drives. */
-  private closed(q: Strip): boolean[] {
-    let c = this.shut.get(q); if (c) return c; c = Array.from({ length: q.lanes }, (_, l) => { for (let s = 0; s <= len(q); s += 6) { const m = along(q, s), o = laneAt(q, l); if (nearestOn(this.line!, m.x - m.dz * o, m.z + m.dx * o).off < SHUT) { const n = along(q, Math.min(len(q), s + 6)), w = nearestOn(this.line!, n.x - n.dz * o, n.z + n.dx * o).off; if (w < SHUT || s + 6 > len(q)) return true; } } return false; });
-    this.shut.set(q, c); return c;
+  clear() { this.cars = []; this.strips = []; this.have.clear(); this.ends.clear(); this.was = null; }
+  /** Metres to the nearest car in the way of someone at a point going a way, Infinity when it is clear. One coming the other way counts only for a step `back`, toward those waiting behind. */
+  room(x: number, z: number, dx: number, dz: number, back = false): number {
+    let far = Infinity; for (const c of this.cars) { const rx = c.x - x, rz = c.z - z, front = rx * dx + rz * dz; if (front > 0 && front < 60 && Math.abs(rz * dx - rx * dz) < CLEAR && (back || c.dx * dx + c.dz * dz > -0.5)) far = Math.min(far, front - CAR_LENGTH[c.kind] / 2); }
+    return far;
   }
   private want(r: number, volume: number, x: number, z: number) { let n = 0; for (const q of this.strips) { const f = FLOW[q.mat]; n += (within(q, x, z, r) * q.lanes * f.fill * volume) / f.gap; } return Math.round(n); }
 
   step(dt: number, w: Walker, r: number, volume: number, most: number) {
+    // set down somewhere else, as by the slider: the street there is as full as this one was
+    const moved = this.was ? Math.hypot(w.x - this.was.x, w.z - this.was.z) : 0; if (moved > 60) this.cars = []; else if (w.moved || moved > 12 || (w.low && this.was && !this.was.low)) this.cars = this.cars.filter((c) => Math.hypot(c.x - w.x, c.z - w.z) > 8); this.was = { x: w.x, z: w.z, low: w.low };
     const fresh = !this.cars.length, target = Math.min(most, this.want(r, Math.min(1.1, volume), w.x, w.z));
     // a full street from the first frame; after that newcomers arrive in the distance
     for (let k = fresh ? target * 6 : 4; k > 0 && this.cars.length < target; k--) this.arrive(w, r, fresh);
     const lanes = new Map<Strip, Car[][]>(); for (const c of this.cars) { let l = lanes.get(c.on); if (!l) lanes.set(c.on, (l = Array.from({ length: c.on.lanes }, () => []))); l[c.lane].push(c); }
     for (const l of lanes.values()) for (const row of l) row.sort((a, b) => (b.s - a.s) * b.way);
     for (const l of lanes.values()) for (const row of l) for (let i = 0; i < row.length; i++) this.drive(row[i], row[i - 1] ?? this.beyond(row[i], lanes), dt, w);
-    for (const c of this.cars) if (!c.gone) { const d = Math.hypot(c.x - w.x, c.z - w.z); if (d > r * 1.1 || (w.low && d < CLEAR)) c.gone = true; }
+    for (const c of this.cars) if (!c.gone) { const d = Math.hypot(c.x - w.x, c.z - w.z); c.here = Math.min(1, Math.max(0, c.here + (c.leaving ? -dt : dt) / FADES)); if (d > r * 1.1 || (c.leaving && !c.here)) c.gone = true; }
     this.cars = this.cars.filter((c) => !c.gone);
   }
   private arrive(w: Walker, r: number, anywhere: boolean) {
     const total = this.strips.reduce((n, q) => n + len(q) * q.lanes * (FLOW[q.mat].fill / FLOW[q.mat].gap), 0); let t = this.rnd() * total, q = this.strips[0]; for (const o of this.strips) { q = o; t -= len(o) * o.lanes * (FLOW[o.mat].fill / FLOW[o.mat].gap); if (t <= 0) break; } if (!q) return;
-    const lane = Math.min(q.lanes - 1, Math.floor(this.rnd() * q.lanes)), s = this.rnd() * len(q), m = along(q, s), d = Math.hypot(m.x - w.x, m.z - w.z); if (d > r || d < (anywhere ? 12 : r * 0.7) || this.closed(q)[lane]) return;
+    const lane = Math.min(q.lanes - 1, Math.floor(this.rnd() * q.lanes)), s = this.rnd() * len(q), m = along(q, s), d = Math.hypot(m.x - w.x, m.z - w.z); if (d > r || d < (anywhere ? 12 : r * 0.7)) return;
     if (this.cars.some((c) => c.on === q && c.lane === lane && Math.abs(c.s - s) < 14)) return;
-    const pace = FLOW[q.mat].speed * (0.9 + 0.2 * this.rnd()), kind = kindOf(this.rnd(), true), c: Car = { on: q, lane, way: wayOf(q, lane), s, v: pace, off: laneAt(q, lane), pace, kind, colour: kind === 'robotaxi' ? WHITE : Math.floor(this.rnd() * COLOURS.length), gone: false, x: 0, z: 0, dx: 0, dz: 0 };
+    const pace = FLOW[q.mat].speed * (0.9 + 0.2 * this.rnd()), kind = kindOf(this.rnd(), true), c: Car = { on: q, lane, way: wayOf(q, lane), s, v: pace, off: laneAt(q, lane), pace, kind, colour: kind === 'robotaxi' ? WHITE : Math.floor(this.rnd() * COLOURS.length), gone: false, x: 0, z: 0, dx: 0, dz: 0, ex: 0, ez: 0, here: anywhere ? 1 : 0, leaving: false };
     this.set(c, 1); this.cars.push(c);
   }
   /** The last car to have entered the road this one is about to join. */
@@ -112,31 +116,51 @@ export class Traffic {
     if ((c.way > 0 ? len(c.on) - c.s : c.s) > 25) return undefined; const n = this.next(c); if (!n) return undefined; const row = lanes.get(n.on)?.[n.lane]; return row?.[row.length - 1];
   }
   private next(c: Car): { on: Strip; lane: number; way: 1 | -1; s: number } | null {
-    const q = c.on, i = c.way > 0 ? q.x.length - 1 : 0, j = c.way > 0 ? i - 1 : 1, dx = q.x[i] - q.x[j], dz = q.z[i] - q.z[j], l = Math.hypot(dx, dz) || 1, X = Math.round(q.x[i] / 2), Z = Math.round(q.z[i] / 2); let best: { on: Strip; way: 1 | -1 } | null = null, straight = 0.5;
+    const q = c.on, i = c.way > 0 ? q.x.length - 1 : 0, j = c.way > 0 ? i - 1 : 1, dx = q.x[i] - q.x[j], dz = q.z[i] - q.z[j], l = Math.hypot(dx, dz) || 1, X = Math.round(q.x[i] / 2), Z = Math.round(q.z[i] / 2); let best: { on: Strip; way: 1 | -1 } | null = null, straight = -0.6;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [o, e] of this.ends.get(`${X + a},${Z + b}`) ?? []) {
       if (o === q || (e && o.one)) continue; const u = e ? o.x.length - 1 : 0, v = e ? u - 1 : 1, ex = o.x[v] - o.x[u], ez = o.z[v] - o.z[u], cos = (dx * ex + dz * ez) / (l * (Math.hypot(ex, ez) || 1)) + (o.mat === q.mat ? 0.02 : 0); if (cos > straight) { straight = cos; best = { on: o, way: e ? -1 : 1 }; }
     }
-    if (!best) return null; const o = best.on, shut = this.closed(o), mine = o.lanes === 1 ? [0] : Array.from({ length: o.lanes }, (_, k) => k).filter((k) => o.one || wayOf(o, k) === best!.way), open = mine.filter((k) => !shut[k]); if (!open.length) return null;
+    // at the end of a road it turns round
+    if (!best) return q.one ? null : { on: q, lane: q.lanes - 1 - c.lane, way: c.way > 0 ? -1 : 1, s: c.way > 0 ? len(q) : 0 };
+    const o = best.on, open = o.lanes === 1 ? [0] : Array.from({ length: o.lanes }, (_, k) => k).filter((k) => o.one || wayOf(o, k) === best!.way); if (!open.length) return null;
     // the lane that lies nearest to the one it is in
     const from = c.off * c.way, lane = open.reduce((a, b) => (Math.abs(laneAt(o, b) * best!.way - from) < Math.abs(laneAt(o, a) * best!.way - from) ? b : a)); return { on: o, lane, way: best.way, s: best.way > 0 ? 0 : len(o) };
   }
   private drive(c: Car, ahead: Car | undefined, dt: number, w: Walker) {
-    let v = c.pace; const q = c.on, turn = along(q, Math.min(len(q), Math.max(0, c.s + c.way * 9))); if (turn.dx * c.dx * c.way + turn.dz * c.dz * c.way < 0.92) v = Math.min(v, 3);
+    let v = c.pace; const q = c.on, rest = c.way > 0 ? len(q) - c.s : c.s, turn = along(q, Math.min(len(q), Math.max(0, c.s + c.way * 9))); if (turn.dx * c.dx * c.way + turn.dz * c.dz * c.way < 0.92) v = Math.min(v, 3);
+    // a visitor hurried along the street would run into the ones ahead, so those hurry too
+    if (w.low && w.v) { const rx = c.x - w.x, rz = c.z - w.z, u = w.dx ?? 0, k = w.dz ?? 0, front = rx * u + rz * k; if (front > 0 && front < 90 && Math.abs(rz * u - rx * k) < CLEAR && c.dx * u + c.dz * k > 0.7) v = Math.max(v, w.v * 1.1); }
+    if (rest < 14 && v > 4) { const n = this.next(c), a = n && along(n.on, n.s); if (!n || (a!.dx * c.dx + a!.dz * c.dz) * n.way < 0.8) v = 3 + rest * 0.35; }
     if (ahead && ahead !== c) { const g = Math.hypot(ahead.x - c.x, ahead.z - c.z), front = (ahead.x - c.x) * c.dx + (ahead.z - c.z) * c.dz; if (front > 0 || g < 1) v = Math.min(v, Math.max(0, (g - 7.5) * 0.8)); }
     if (w.low) { const rx = w.x - c.x, rz = w.z - c.z, front = rx * c.dx + rz * c.dz; if (front > 0 && front < 16 && Math.abs(rz * c.dx - rx * c.dz) < CLEAR - 0.05) v = Math.min(v, Math.max(0, (front - 6) * 0.8)); }
     c.v += Math.min(3 * dt, Math.max(-9 * dt, v - c.v)); c.s += c.way * c.v * dt;
-    const over = c.way > 0 ? c.s - len(q) : -c.s; if (over > 0) { const n = this.next(c); if (!n) { c.gone = true; return; }
+    const over = c.way > 0 ? c.s - len(q) : -c.s; if (over > 0) { const n = this.next(c); if (!n) { c.s = c.way > 0 ? len(q) : 0; c.v = 0; c.leaving = true; this.set(c, 0); return; }
       // someone is already in the mouth of that lane, from another road perhaps: wait
       if (this.cars.some((o) => o !== c && !o.gone && o.on === n.on && o.lane === n.lane && Math.abs(o.s - n.s) < 8)) { c.s = c.way > 0 ? len(q) : 0; c.v = 0; this.set(c, 0); return; }
-      if (n.way !== c.way) c.off = -c.off; c.on = n.on; c.lane = n.lane; c.way = n.way; c.s = n.s + n.way * over; }
-    this.set(c, 1 - Math.exp(-dt * Math.max(0.2, c.v * 0.25)));
+      const { x, z } = c; if (n.way !== c.way) c.off = -c.off; c.on = n.on; c.lane = n.lane; c.way = n.way; c.s = n.s + n.way * over; c.ex = c.ez = 0; this.set(c, 0); c.ex = x - c.x; c.ez = z - c.z; }
+    const k = Math.exp(-dt * Math.max(0.2, c.v * 0.25)); c.ex *= k; c.ez *= k; this.set(c, 1 - k);
   }
   private set(c: Car, k: number) {
-    c.off += (laneAt(c.on, c.lane) - c.off) * k; const m = along(c.on, c.s); let x = m.x - m.dz * c.off, z = m.z + m.dx * c.off;
-    // a lane beside the visitor's own path gives them room, unless the car is crossing it
-    const n = this.line ? nearestOn(this.line, x, z) : null; if (n && n.off < CLEAR && n.off > 0.3) { const a = nearestOn(this.line!, x + m.dx * 4, z + m.dz * 4), b = nearestOn(this.line!, x - m.dx * 4, z - m.dz * 4); if (Math.abs(a.s - b.s) > 7.2) { const e = Math.sign(c.off) * (CLEAR - n.off); x -= m.dz * e; z += m.dx * e; } }
-    c.x = x; c.z = z; c.dx = m.dx * c.way; c.dz = m.dz * c.way;
+    c.off += (laneAt(c.on, c.lane) - c.off) * k; const m = along(c.on, c.s), X = m.dx * c.way, Z = m.dz * c.way; c.x = m.x - m.dz * c.off + c.ex; c.z = m.z + m.dx * c.off + c.ez;
+    if (!c.dx && !c.dz) { c.dx = X; c.dz = Z; return; }
+    // it swings round a corner; it does not snap
+    const a = Math.atan2(c.dz, c.dx), b = a + (((Math.atan2(Z, X) - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * (1 - (1 - k) ** 2); c.dx = Math.cos(b); c.dz = Math.sin(b);
   }
+}
+/** How far to the right of a walk's line someone driving it that way (1 with the line, -1 against it) would be: in the right-hand lane of their side
+ *  of the street, which may be mapped as a road of its own, or the next one in where `open` says something stands in that. Null where no road is known yet. */
+export function driversLane(strips: Strip[], line: Line, s: number, way: 1 | -1, open: (x: number, z: number) => boolean = () => true): number | null {
+  const p = pointAt(line, s), h = (headingAt(line, s, 12) * Math.PI) / 180, ux = Math.sin(h) * way, uz = -Math.cos(h) * way; const mine: number[] = []; let any: number | null = null;
+  for (const q of strips) {
+    if (q.link) continue;
+    for (let i = 1; i < q.x.length; i++) {
+      const ax = q.x[i - 1] - p.x, az = q.z[i - 1] - p.z, bx = q.x[i] - q.x[i - 1], bz = q.z[i] - q.z[i - 1], d = Math.hypot(bx, bz), cos = d ? (bx * ux + bz * uz) / d : 0; if (Math.abs(cos) < 0.85) continue;
+      // where the road crosses a line square to the way, and how far right that is
+      const t = -(ax * ux + az * uz) / (d * cos); if (t < -0.02 || t > 1.02) continue; const mid = (az + bz * t) * ux - (ax + bx * t) * uz; if (Math.abs(mid) > STREET) continue; const same = cos > 0 ? 1 : -1;
+      for (let l = 0; l < q.lanes; l++) { const o = mid + laneAt(q, l) * same; if (wayOf(q, l) === same) mine.push(o); if (any == null || Math.abs(o) < Math.abs(any)) any = o; }
+    }
+  }
+  mine.sort((a, b) => b - a); return mine.find((o) => [-1, 0, 1].every((e) => open(p.x - uz * (o + e), p.z + ux * (o + e)))) ?? mine[0] ?? any;
 }
 /** Metres of a strip that lie within r of a point, to the nearest few. */
 function within(q: Strip, x: number, z: number, r: number) { let n = 0; for (let i = 1; i < q.s.length; i++) if (Math.hypot((q.x[i] + q.x[i - 1]) / 2 - x, (q.z[i] + q.z[i - 1]) / 2 - z) < r) n += q.s[i] - q.s[i - 1]; return n; }
@@ -147,26 +171,45 @@ const LAID = 0.05;
 const DETAIL = 55;
 /** Draws the cars round a visitor on a street, and takes the painted ones off the road there. */
 export class Cars {
-  private traffic = new Traffic(); private parked: Parked[] = []; private group = new THREE.Group(); private batch = new Map<string, Batch>(); private at = { x: Infinity, z: Infinity, built: -1 }; private m = new THREE.Matrix4(); private on = false;
+  private traffic = new Traffic(); private parked: Parked[] = []; private group = new THREE.Group(); private batch = new Map<string, Batch>(); private at = { x: Infinity, z: Infinity, built: -1 }; private lanes = { line: null as Line | null, built: -1, at: new Map<number, number | null>() }; private m = new THREE.Matrix4(); private on = false;
   private f = new THREE.Vector3(); private up = new THREE.Vector3(); private side = new THREE.Vector3();
   constructor(private en: Engine, private reach: number, private most: number) { en.scene.add(this.group); }
+  get driving(): Car[] { return this.traffic.cars; }
   get count() { return { driving: this.traffic.cars.length, parked: this.parked.length }; }
+  /** The lane a driver would be in, evened out so that a turning lane or a wider block moves them over gently. */
+  lane(line: Line, s: number, way: 1 | -1): number | null {
+    const c = this.en.city, L = this.lanes, STEP = 8; if (L.line !== line || L.built !== c.built) { L.line = line; L.built = c.built; L.at.clear(); }
+    const one = (k: number) => { const key = k * 2 + (way > 0 ? 1 : 0); let o = L.at.get(key); if (o === undefined) { const p = pointAt(line, k * STEP); L.at.set(key, (o = driversLane(c.roadsNear(p.x, p.z, 30), line, k * STEP, way, (x, z) => !c.walkedAt(x, z) && (c.pavedAt(x, z) || !c.pavedAt(p.x, p.z))))); } return o; };
+    // over before what is in the way, not beside it
+    const clear = (k: number) => { let o: number | null = null; for (let j = Math.max(0, k - 2); j <= k + 2; j++) { const v = one(j); if (v != null) o = Math.min(o ?? v, v); } return o; };
+    let sum = 0, n = 0; for (let k = Math.max(0, Math.floor(s / STEP) - 2); k <= Math.floor(s / STEP) + 3; k++) { const o = clear(k), f = Math.max(0, 1 - Math.abs(s - k * STEP) / 24); if (o != null) { sum += o * f; n += f; } }
+    return n ? sum / n : null;
+  }
+  /** Would a car parked here stand in the way of someone driving the walk, either way? */
+  private inLane(line: Line, x: number, z: number): boolean {
+    const { s, off } = nearestOn(line, x, z); if (off > STREET * 1.5) return false; const p = pointAt(line, s), h = (headingAt(line, s, 12) * Math.PI) / 180, right = (x - p.x) * Math.cos(h) + (z - p.z) * Math.sin(h);
+    return ([1, -1] as const).some((way) => { const o = this.lane(line, s, way); return o != null && Math.abs(right - o * way) < CLEAR; });
+  }
+  room(x: number, z: number, dx: number, dz: number, back = false): number { return this.traffic.room(x, z, dx, dz, back); }
   update(dt: number, w: Walker | null) {
     U.uCarNear.value = w ? this.reach : 0;
     if (!w) { if (this.on) { this.on = false; this.traffic.clear(); this.parked = []; this.at.x = Infinity; this.draw(); } return; }
     this.on = true; this.near = w; const city = this.en.city;
-    if (Math.hypot(w.x - this.at.x, w.z - this.at.z) > 40 || city.built !== this.at.built) { this.at = { x: w.x, z: w.z, built: city.built }; const near = city.roadsNear(w.x, w.z, this.reach + 60); this.traffic.setRoads(near, w.line); this.parked = parkCars(near, w.x, w.z, this.reach * 0.8, w.line, (x, z) => city.pavedAt(x, z)); }
+    if (Math.hypot(w.x - this.at.x, w.z - this.at.z) > 40 || city.built !== this.at.built) { this.at = { x: w.x, z: w.z, built: city.built }; const near = city.roadsNear(w.x, w.z, this.reach + 60); this.traffic.setRoads(near); this.parked = parkCars(near, w.x, w.z, this.reach * 0.8 + 40, w.line, (x, z) => city.pavedAt(x, z), (x, z) => city.keptClear(x, z) || this.inLane(w.line, x, z)); }
     this.traffic.step(dt, w, this.reach, U.uTraffic.value, this.most); this.draw();
   }
   private near = { x: 0, z: 0 };
   private draw() {
-    for (const c of this.traffic.cars) this.put(c, c.kind, c.colour, false); for (const c of this.parked) this.put(c, c.kind, c.colour, true); for (const b of this.batch.values()) b.flush();
+    // the farthest ones rise out of the road and sink back, so that none comes or goes at a stroke
+    const seen = (c: Spot, r: number) => Math.min(1, Math.max(0, (r - Math.hypot(c.x - this.near.x, c.z - this.near.z)) / (r * FADE)));
+    for (const c of this.traffic.cars) this.put(c, c.kind, c.colour, false, seen(c, this.reach) * c.here); for (const c of this.parked) this.put(c, c.kind, c.colour, true, seen(c, this.reach * 0.8)); for (const b of this.batch.values()) b.flush();
   }
-  private put(c: Spot, kind: CarKind, colour: number, parked: boolean) {
+  private put(c: Spot, kind: CarKind, colour: number, parked: boolean, size: number) {
+    if (size <= 0) return;
     const plain = Math.hypot(c.x - this.near.x, c.z - this.near.z) > DETAIL, k = kind + (parked ? ' parked' : '') + (plain ? ' plain' : ''); let b = this.batch.get(k); if (!b) this.batch.set(k, (b = new Batch(carGeometry(kind, parked, plain), false, this.group, (o) => this.en.casters.push(o))));
     // it tips with the ground under its wheels, and rides high enough that a crest does not swallow one
     const h = CAR_LENGTH[kind] * 0.31, G = this.en.city, at = (u: number, v: number) => G.surface(c.x + c.dx * h * u - c.dz * 0.8 * v, c.z + c.dz * h * u + c.dx * 0.8 * v), fl = at(1, -1), fr = at(1, 1), bl = at(-1, -1), br = at(-1, 1);
     const mid = (fl + fr + bl + br) / 4, nose = (fl + fr - bl - br) / 4, roll = (fr + br - fl - bl) / 4, y = mid + Math.max(Math.abs(fl + br - fr - bl) / 4, G.surface(c.x, c.z) - mid - 0.12) + LAID;
-    this.f.set(c.dx * h, nose, c.dz * h).normalize(); this.side.set(-c.dz * 0.8, roll, c.dx * 0.8).normalize(); this.up.crossVectors(this.side, this.f).normalize(); this.side.crossVectors(this.f, this.up); this.m.makeBasis(this.side, this.up, this.f.negate()).setPosition(c.x, y, c.z); b.add(this.m, COLOURS[colour], colour, 0);
+    this.f.set(c.dx * h, nose, c.dz * h).normalize(); this.side.set(-c.dz * 0.8, roll, c.dx * 0.8).normalize(); this.up.crossVectors(this.side, this.f).normalize(); this.side.crossVectors(this.f, this.up); this.m.makeBasis(this.side, this.up, this.f.negate()).setPosition(c.x, y, c.z); if (size < 1) this.m.scale(this.f.setScalar(size)); b.add(this.m, COLOURS[colour], colour, 0);
   }
 }

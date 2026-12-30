@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { SURFACE } from './models.ts';
 
 /** Present-day cars, drawn as a smooth skin over cross-sections from nose to tail. They resemble cars on the road in 2025 and carry no badges.
- *  Forward is -Z, origin on the ground at the centre, metres; attributes as in models.ts, with glow 8 for car glass and 9 for paint. */
+ *  Forward is -Z, origin on the ground at the centre, metres; attributes as in models.ts, where SURFACE says what each part is made of. */
 export type CarKind = 'fastback' | 'crossover' | 'robotaxi' | 'sedan' | 'suv' | 'van';
 type Curve = [at: number, value: number][];
 interface Shape {
@@ -20,7 +21,7 @@ export const SHAPES: Record<CarKind, Shape> = {
 };
 export const CAR_LENGTH = Object.fromEntries(Object.entries(SHAPES).map(([k, s]) => [k, s.L])) as Record<CarKind, number>;
 
-type V = [number, number, number];
+export type V = [number, number, number];
 /** A smooth line through given points, which never overshoots them. */
 function curve(c: Curve, x: number): number {
   if (x <= c[0][0]) return c[0][1]; const n = c.length - 1; if (x >= c[n][0]) return c[n][1]; let i = 1; while (c[i][0] < x) i++;
@@ -30,7 +31,7 @@ function curve(c: Curve, x: number): number {
 const ease = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
 
 /** Triangles with a colour each; corners that meet at a shallow angle are shaded as one surface. */
-class Skin {
+export class Skin {
   p: number[] = []; c: number[] = []; g: number[] = [];
   tri(a: V, b: V, c: V, paint: Paint, from: V) {
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (Math.hypot(...n) < 1e-7) return;
@@ -50,15 +51,15 @@ class Skin {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('col', new THREE.Float32BufferAttribute(this.c, 4)); g.setAttribute('glow', new THREE.Float32BufferAttribute(this.g, 1)); return g;
   }
 }
-interface Paint { rgb: number[]; tint: number; glow: number }
-const paint = (hex: string, tint = 0, glow = 0): Paint => { const k = new THREE.Color(hex); return { rgb: [k.r, k.g, k.b], tint, glow }; };
+export interface Paint { rgb: number[]; tint: number; glow: number }
+export const paint = (hex: string, tint = 0, glow = 0): Paint => { const k = new THREE.Color(hex); return { rgb: [k.r, k.g, k.b], tint, glow }; };
 
 /** One car. A parked one keeps its lamps off; a plain one, for further away, has fewer sections and a simpler wheel. */
 export function carGeometry(kind: CarKind, parked: boolean, plain = false): THREE.BufferGeometry {
   const S = SHAPES[kind], { L, W, H, r, axles, glass } = S, g = new Skin(), half = W / 2, front = -L / 2, Z = (d: number) => front + d;
-  const BODY = paint('#ffffff', 1, 9), TRIM = paint('#1b1c1e'), GLASS = paint('#0d1115', 0, 8), HEAD = paint('#e9eef0', 0, parked ? 0 : 2), TAIL = paint('#a01512', 0, parked ? 0 : 3), DARK = paint('#0c0d0e'), TYRE = paint('#141516'), RIM = paint('#a4a8ac', 0, 9), GAP = paint('#25272a');
+  const BODY = paint('#ffffff', 1, SURFACE.lacquer), TRIM = paint('#1b1c1e', 0, SURFACE.rubber), GLASS = paint('#0d1115', 0, SURFACE.glass), HEAD = paint('#c9cfd1', 0, parked ? SURFACE.lacquer : 2), TAIL = paint('#a01512', 0, parked ? SURFACE.lacquer : 3), DARK = paint('#0c0d0e', 0, SURFACE.rubber), TYRE = paint('#141516', 0, SURFACE.rubber), RIM = paint('#a4a8ac', 0, SURFACE.metal), GAP = paint('#25272a', 0, SURFACE.rubber);
   const arch = r + 0.055, step = plain ? 0.62 : 0.2, stops = new Set<number>([0, 0.05, 0.16, 0.38, ...glass, S.windows, S.windows + 0.07, L - 0.38, L - 0.16, L - 0.05, L]); if (plain) for (const d of [0.05, S.windows + 0.07, L - 0.05]) stops.delete(d);
-  for (let d = 0.5; d < L - 0.4; d += step) stops.add(d); for (const a of axles) for (const k of plain ? [-1, 0, 1] : [-1, -0.92, -0.7, -0.38, 0, 0.38, 0.7, 0.92, 1]) stops.add(a + k * arch);
+  for (let d = 0.5; d < L - 0.4; d += step) stops.add(d); for (const a of axles) { for (const k of plain ? [-1, 0, 1] : [-1, -0.92, -0.7, -0.38, 0, 0.38, 0.7, 0.92, 1]) stops.add(a + k * arch); /* beside a wheel the body drops straight to the sill */ for (const s of [-1, 1]) stops.add(a + s * (arch + 0.016)); }
   const at = [...stops].filter((d) => d >= 0 && d <= L).sort((a, b) => a - b).filter((d, i, all) => !i || d - all[i - 1] > 0.012 || d === L);
   const bottom = (d: number) => { let y = 0.2 + 0.1 * (1 - ease(d / 0.35)) + 0.12 * (1 - ease((L - d) / 0.4)); for (const a of axles) if (Math.abs(d - a) <= arch) y = Math.max(y, r + Math.sqrt(Math.max(0, arch * arch - (d - a) ** 2))); return y; };
   /** Rounded in plan: narrower at the nose and tail. */
@@ -85,12 +86,15 @@ export function carGeometry(kind: CarKind, parked: boolean, plain = false): THRE
   // the dark well the wheels stand in, and what is on the nose and tail
   box(0, 0.44, 0, W - 0.56, 0.5, L - 0.7, DARK); const nose = curve(S.belt, 0), tail = curve(S.belt, L), wn = wide(0), wt = wide(L);
   box(0, 0.36, front - 0.004, wn * 1.3, 0.13, 0.03, TRIM); if (S.grille) box(0, nose - 0.17, front - 0.004, wn * (kind === 'robotaxi' ? 1.1 : 1.25), 0.13, 0.03, TRIM);
-  box(0, tail - 0.045, -front + 0.004, wt * 1.7, 0.035, 0.03, TAIL); box(0, tail - 0.32, -front + 0.004, 0.46, 0.13, 0.03, paint('#d5d8d6')); box(0, 0.38, -front - 0.01, wt * 1.5, 0.14, 0.05, TRIM);
+  box(0, tail - 0.045, -front + 0.004, wt * 1.7, 0.035, 0.03, TAIL); box(0, tail - 0.32, -front + 0.004, 0.46, 0.13, 0.03, paint('#d5d8d6', 0, SURFACE.enamel)); box(0, 0.38, -front - 0.01, wt * 1.5, 0.14, 0.05, TRIM);
   if (!plain) {
     for (const s of [-1, 1]) {
       const m = cowl + 0.42, b = curve(S.belt, m), w = wide(m); box(s * (w + 0.06), b + 0.075, Z(m), 0.2, 0.12, 0.13, BODY, 0.03); box(s * (w * 0.95), b + 0.02, Z(m), 0.09, 0.03, 0.06, TRIM);
       // the gaps round the doors
       for (const d of kind === 'van' ? [1.05, 2.0] : [cowl + 0.32, (cowl + S.windows) / 2 + 0.22, S.windows - 0.2]) { const e = curve(S.belt, d), y = Math.max(0.33, bottom(d) + 0.02), x = wide(d) + 0.0015; g.quad([s * x, y, Z(d) - 0.006], [s * x, y, Z(d) + 0.006], [s * x, e * 0.86, Z(d) + 0.006], [s * x, e * 0.86, Z(d) - 0.006], GAP, [0, 0.6, Z(d)]); }
+      // a pull on each door, and the lip round each wheel
+      for (const d of kind === 'van' ? [1.85] : [(cowl + S.windows) / 2 + 0.02, S.windows - 0.36]) { const y = curve(S.belt, d) * 0.86; box(s * (wide(d) + 0.004), y, Z(d), 0.03, 0.024, 0.17, BODY, 0.006); }
+      for (const a of axles) for (let k = 0; k < 14; k++) { const q = (j: number, f: number, o: number): V => { const t = (j / 14) * Math.PI; return [s * (wide(a) * 0.99 + o), r + Math.sin(t) * arch * f, Z(a) + Math.cos(t) * arch * f]; }; g.quad(q(k, 0.985, 0.012), q(k + 1, 0.985, 0.012), q(k + 1, 1.05, 0.006), q(k, 1.05, 0.006), BODY, [0, r, Z(a)]); }
     }
   }
   const drum = (y: number, z: number, x: number, rad: number, h: number, c: Paint, top = c) => { const N = plain ? 8 : 16, q = (k: number, up: number, f = 1): V => { const a = (k / N) * Math.PI * 2; return [x + Math.sin(a) * rad * f, y + up, z + Math.cos(a) * rad * f]; }; for (let k = 0; k < N; k++) { g.quad(q(k, 0), q(k + 1, 0), q(k + 1, h), q(k, h), c, [x, y + h / 2, z]); g.quad(q(k, h), q(k + 1, h), q(k + 1, h * 1.18, 0.55), q(k, h * 1.18, 0.55), top, [x, y, z]); g.tri(q(k, h * 1.18, 0.55), q(k + 1, h * 1.18, 0.55), [x, y + h * 1.2, z], top, [x, y, z]); } };
