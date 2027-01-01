@@ -23,7 +23,7 @@ sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from geo import *
 from blend import make_style, clear_of, seat, hag_window, canopy_peaks, without_near, roof_height
 from bridges import Bridges, Road
-from markings import Markings, PAINTED, Way
+from markings import Markings, PAINTED, Way, join
 from curbs import Curbs, seat as seat_road, split, surface
 from spread import CORES, spread
 import facade, parts, roofs, trees
@@ -148,9 +148,12 @@ for g, c, link, br, tn, ly, name, ln, ow, svc, ref, sw, hw, ms, lit in L['road']
     ROADS.append((g, c, MAT[mat], w, br, lyr, one, n, name, link, lit))
 rd_tree = STRtree([r[0] for r in ROADS])
 # streets whose curbs are mapped (bake.json "curbs"): there the road and sidewalk take their real width
-CURBS = Curbs.open(CITY_DIR, BAKE['curbs'], [r[0] for r in ROADS if 1 <= r[1] <= 5 and not r[4]], BAKE.get('uncurbed', ()), [(r[0], r[3], r[1]) for r in ROADS if 1 <= r[1] <= 6 and not r[4]], [r[0] for r in ROADS if r[1] == 8 and not r[4]]) if BAKE.get('curbs') else None
+WAYS = [Way(r[0], r[1], r[3], min(r[7], 15), r[6], r[8] or '') for r in ROADS if 1 <= r[1] <= 5 and not r[4] and not r[9]]
+CURBS = Curbs.open(CITY_DIR, f'{GEO}/misc/curbs.json', [w.line for w in join(WAYS)] + [r[0] for r in ROADS if 1 <= r[1] <= 5 and not r[4] and r[9]], BAKE.get('uncurbed', ()),
+    [(r[0], r[3], r[1]) for r in ROADS if 1 <= r[1] <= 6 and not r[4]], [r[0] for r in ROADS if r[1] == 8 and not r[4]], spread) if BAKE.get('curbs') else None
+if CURBS: log('curbs', round(CURBS.road.area / 1e6, 2), 'sq km of road')
 # paint on every street (bake.json "markings", from osm_paint.py)
-PAINT = Markings.open_file(f'{GEO}/osm/paint.json', CURBS, [Way(r[0], r[1], r[3], min(r[7], 15), r[6], r[8] or '') for r in ROADS if 1 <= r[1] <= 5 and not r[4] and not r[9]], spread) if BAKE.get('markings') else None
+PAINT = Markings.open_file(f'{GEO}/osm/paint.json', CURBS, WAYS, spread) if BAKE.get('markings') else None
 if PAINT: pt_tree = STRtree([k.line for k in PAINT.strokes]); log('painted', len(PAINT.strokes))
 DRAWN = surface(HG, GX0, GN0, CELL, 0.05)      # live/cars.ts stands its cars as high
 # the streets a house can face: no motorway, ramp, bridge, drive or path
@@ -238,6 +241,15 @@ def densify(c, step):
     for k in range(len(d)):
         for j in range(1, n[k] + 1): out.append(c[k] + (c[k + 1] - c[k]) * (j / n[k]))
     return np.asarray(out)
+def thin(v, s, off=0.04):
+    """Which rows of a strip to keep so that none left out lies further off than that from a straight line between its neighbours. s: how far along each is."""
+    keep, todo = {0, len(v) - 1}, [(0, len(v) - 1)]
+    while todo:
+        a, b = todo.pop()
+        if b - a < 2: continue
+        k = (s[a + 1:b] - s[a]) / (s[b] - s[a]); d = np.abs(v[a + 1:b] - v[a] - (v[b] - v[a]) * k[:, None]).max(1); m = int(d.argmax())
+        if d[m] > off: m += a + 1; keep.add(m); todo += [(a, m), (m, b)]
+    return sorted(keep)
 def ribbon(mesh, c, w, mat, z, info=0, cap=True, along0=0.0, skirt=0.0, skmat=None, under=None, lie=None):
     # lie: the ground's own height, for a road that must follow every fold of it
     if len(c) < 2: return
@@ -253,19 +265,21 @@ def ribbon(mesh, c, w, mat, z, info=0, cap=True, along0=0.0, skirt=0.0, skmat=No
     if s[-1] - s[0] < 8000 and sv[-1] < sv[0]: sv = s * 4 - (s[0] // 8000) * 32000
     N = len(c); w8 = min(255, int(round(w * 4)))
     zl, zr = seat_road(l, r, lie) if lie else (z, z)
+    ends = c[[0, -1]], u[[0, -1]]
+    if lie and N > 2: on = thin(np.column_stack([l, zl, r, zr]), s); l, r, zl, zr, s, sv = (q[on] for q in (l, r, zl, zr, s, sv)); N = len(l)
     v = np.empty((2 * N, 4)); v[0::2, :2] = l; v[1::2, :2] = r; v[0::2, 2] = zl; v[1::2, 2] = zr; v[0::2, 3] = v[1::2, 3] = sv
     at = np.empty((2 * N, 4)); at[:] = [mat, 0, w8, info]; at[0::2, 1] = 0; at[1::2, 1] = 255
     i = np.arange(N - 1) * 2; idx = np.column_stack([i + 1, i + 3, i, i, i + 3, i + 2])
     def end(e, sg):
-        dirv = u[0 if e == 0 else -1] * sg; nv = np.array([-dirv[1], dirv[0]]); th = np.linspace(0, math.pi, 5)
-        pts = c[e] + hw * (np.outer(np.cos(th), nv) * -1 + np.outer(np.sin(th), dirv)); V = np.column_stack([pts, lie(pts[:, 0], pts[:, 1]) if lie else np.full(5, z[e]), np.full(5, sv[e])])
+        dirv = ends[1][e] * sg; nv = np.array([-dirv[1], dirv[0]]); th = np.linspace(0, math.pi, 5)
+        pts = ends[0][e] + hw * (np.outer(np.cos(th), nv) * -1 + np.outer(np.sin(th), dirv)); V = np.column_stack([pts, lie(pts[:, 0], pts[:, 1]) if lie else np.full(5, z[e]), np.full(5, sv[e])])
         ac = np.tile([mat, 128, w8, info], (5, 1)); ac[:, 1] = np.clip(127.5 - 127.5 * np.cos(th) * 1, 0, 255)
         mesh.add(V, ac, [0, 1, 2, 0, 2, 3, 0, 3, 4])
     # cap: round ends, both or (first, last). A road cut in pieces is read back as one (tiles.ts roadStrips), so nothing may come between them
     first, last = cap if isinstance(cap, tuple) else (cap, cap)
     if first: end(0, -1)
     mesh.add(v, at, idx)
-    if last: end(N - 1, 1)
+    if last: end(-1, 1)
     if skirt:
         for side, sg in ((l, 1), (r, -1)):
             V = np.empty((2 * N, 4)); V[0::2, :2] = V[1::2, :2] = side; V[0::2, 2] = z + (0.75 if skmat is not None else 0); V[1::2, 2] = z - skirt; V[:, 3] = 0
@@ -357,12 +371,13 @@ def ground_tile(tx, ty):
             drape(ov_, q, cells, ct, MAT[c], height, rnd=k % 256)
     rk = [k for k in rd_tree.query(bx.buffer(20), predicate='intersects')]
     surf = sorted([k for k in rk if not ROADS[k][4] and k not in BRIDGES.decks], key=lambda k: (-ROADS[k][1], k))
-    curbed = CURBS is not None and CURBS.zone.intersects(bx)
-    lies = {k: DRAWN if curbed and CURBS.zone.intersects(ROADS[k][0]) else None for k in surf}
+    curbed = CURBS is not None and CURBS.zone.intersects(bx); curbs = CURBS.near(bx.buffer(1)) if curbed else None
+    lies = {k: DRAWN if curbed and curbs.zone.intersects(ROADS[k][0]) else None for k in surf}
     def pieces(k):
         """The stretches of a road in this tile: its middle, how far along the first point is, whether it lies between curbs, and where its lines break."""
         g, cl = ROADS[k][:2]; ours = PAINT is not None and 1 <= cl <= 5 and not ROADS[k][9]; cuts = PAINT.along(g, cl, ROADS[k][6]) if ours else []
-        for q, mapped in ((g.difference(CURBS.zone), False), (g.intersection(CURBS.zone), True)) if ours and lies[k] else ((g, False),):
+        here = shapely.intersection(g, bx.buffer(0.5))
+        for q, mapped in ((here.difference(curbs.zone), False), (here.intersection(curbs.zone), True)) if ours and lies[k] else ((g, False),):
             for p in clip_lines(q, bx.buffer(0.01)):
                 c = densify(shapely.get_coordinates(p)[:, :2], 4 if lies[k] else 24); s0 = float(shapely.line_locate_point(g, shapely.points(c[0]))); yield c, s0, mapped, [] if mapped else cuts
     def broken(c, s0, cuts):
@@ -379,13 +394,13 @@ def ground_tile(tx, ty):
         _, cl, mat, w, _, _, one, nl, _, link, _ = ROADS[k]
         if cl in (2, 3, 4, 5) and not link:
             if lies[k]:
-                for p in clip_lines(ROADS[k][0].difference(CURBS.zone), bx.buffer(0.01)): c = densify(shapely.get_coordinates(p)[:, :2], 4); ribbon(ov_, c, w + (3.6 if cl < 5 else 2.6), MAT['sidewalk'], None, lie=DRAWN)
+                for p in clip_lines(shapely.intersection(ROADS[k][0], bx.buffer(0.5)).difference(curbs.zone), bx.buffer(0.01)): c = densify(shapely.get_coordinates(p)[:, :2], 4); ribbon(ov_, c, w + (3.6 if cl < 5 else 2.6), MAT['sidewalk'], None, lie=DRAWN)
                 continue
             for c, *_ in P[k]: ribbon(ov_, c, w + (3.6 if cl < 5 else 2.6), MAT['sidewalk'], height(c[:, 0], c[:, 1]))
     laid = not curbed
     def lay():
         tri = split(cells); tt = STRtree(tri)
-        drape(ov_, shapely.intersection(CURBS.walk, bx), tri, tt, MAT['sidewalk'], DRAWN); drape(ov_, shapely.intersection(CURBS.road, bx), tri, tt, MAT['street'], DRAWN, rnd=PAVED)
+        drape(ov_, shapely.intersection(curbs.walk, bx), tri, tt, MAT['sidewalk'], DRAWN); drape(ov_, shapely.intersection(curbs.road, bx), tri, tt, MAT['street'], DRAWN, rnd=PAVED)
     for k in surf:
         _, cl, mat, w, _, _, one, nl, _, link, _ = ROADS[k]; info = min(nl, 15) | (16 if one else 0) | (32 if link else 0)
         # paths first, then the pavement over them, then the lanes
@@ -395,7 +410,7 @@ def ground_tile(tx, ty):
             if mapped: ribbon(ov_, line, w, MAT['avenue'] if PAINT and cl == 1 and not link else mat, None, info + (PAINTED if PAINT and 1 <= cl <= 5 and not link else 0), along0=start, lie=lies[k]); continue
             for c, s0, bare, ends in broken(line, start, cuts) if cuts else [(line, start, 0, True)]: ribbon(ov_, c, w, mat, height(c[:, 0], c[:, 1]), info + bare, cap=ends, along0=s0, lie=lies[k])
     if not laid: lay()
-    if curbed: tri = split(cells); drape(ov_, shapely.intersection(CURBS.islands, bx), tri, STRtree(tri), MAT['sidewalk'], DRAWN)
+    if curbed: tri = split(cells); drape(ov_, shapely.intersection(curbs.islands, bx), tri, STRtree(tri), MAT['sidewalk'], DRAWN)
     for k in sorted(pt_tree.query(bx, predicate='intersects')) if PAINT else ():
         q = PAINT.strokes[k]; first = len(ov_.a)
         for p in clip_lines(q.line, bx):
@@ -416,7 +431,7 @@ def ground_tile(tx, ty):
     for k in rl_tree.query(bx, predicate='intersects'):
         g, kd, br, tn, nm, sv = RAILS[k]
         if br: continue
-        lie = DRAWN if curbed and CURBS.zone.intersects(g) else None
+        lie = DRAWN if curbed and curbs.zone.intersects(g) else None
         for p in clip_lines(g, bx): c = densify(shapely.get_coordinates(p)[:, :2], 4 if lie else 24); ribbon(ov_, c, 3.0, MAT['rail'], height(c[:, 0], c[:, 1]), 1 if kd in ('light_rail', 'tram') else 0, cap=False, along0=float(shapely.line_locate_point(g, shapely.points(c[0]))), lie=lie)
     for tag, arr, tree in (('r', ROADS, rd_tree), ('t', RAILS, rl_tree)):
         for k in tree.query(bx, predicate='intersects'):
@@ -912,7 +927,7 @@ def building_tile(tx, ty):
         if LISTED: kinds = LISTED.name(pts[:, :2] + [x0, n0]).astype('u1')[mix].reshape(-1, 1)       # a section of its own: a page still open from before ignores it
     # last, so that a tree keeps the kind and height found for it where it was seen
     if len(tr) and CURBS is not None and CURBS.zone.intersects(bx):
-        at = pts[:, :2].astype('f8')[mix] + [x0, n0]; to = np.clip(CURBS.plant(at), [x0, n0], [x0 + TILE, n0 + TILE]); go = np.hypot(*(to - at).T) > 0.05
+        at = pts[:, :2].astype('f8')[mix] + [x0, n0]; to = np.clip(CURBS.near(bx.buffer(10)).plant(at), [x0, n0], [x0 + TILE, n0 + TILE]); go = np.hypot(*(to - at).T) > 0.05
         tr[go, 0] = np.round((to[go, 0] - x0 - 500) * Q); tr[go, 1] = np.round(height(to[go, 0], to[go, 1]) * Q); tr[go, 2] = np.round(-(to[go, 1] - n0 - 500) * Q)
     li = LIGHTS.get((tx, ty)); la = np.zeros((0, 4), 'i2')
     if li is not None and len(li):

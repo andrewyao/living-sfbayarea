@@ -26,6 +26,7 @@ if "$PY" -c "import json,sys; sys.exit(not (json.load(open('$C/bake.json')).get(
   uv pip install -q --python "$PY" -r $B/requirements.txt; "$PY" $B/fetch_ept.py "$G/lidar" "$G/land.json"
   [ -z "$(cfg roofColour)" ] || "$PY" $B/fetch_naip.py "$G/photo" "$G/land.json"
 fi
+CURBS=$(cfg curbs); [ -z "$CURBS" ] || [ -s "$G/misc/curbs.json" ] || PYTHONPATH=$B "$PY" "$C/$CURBS" "$G/misc/curbs.json"
 # what is painted on the streets; older than the extract, it is made again
 [ -z "$(cfg markings)" ] || [ "$G/osm/paint.json" -nt "$G/osm/region.osm.pbf" ] || "$PY" $B/osm_paint.py "$G/osm/region.osm.pbf" "$G/osm/paint.json"
 "$PY" $B/bake.py "$G" "$OUT"

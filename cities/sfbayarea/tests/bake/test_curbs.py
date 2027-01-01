@@ -1,11 +1,12 @@
 """Roads and sidewalks between mapped curbs, on made-up streets."""
-import json, sys, unittest
+import importlib.util, sys, unittest
 from pathlib import Path
 import numpy as np, shapely
 from shapely.geometry import LineString, Point, box
 CITY = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(CITY.parents[1] / 'tools' / 'bake'))
 from curbs import Curbs, drawn, seat, split, surface
+spec = importlib.util.spec_from_file_location('fetched', CITY / 'curbs.py'); fetched = importlib.util.module_from_spec(spec); spec.loader.exec_module(fetched)      # not the bake's own curbs.py
 
 corners = lambda b: list(b.exterior.coords[:-1])
 STREET = LineString([(0, 0), (400, 0)]); BLOCKS = [corners(box(-20, 8, 420, 80)), corners(box(-20, -80, 420, -8))]
@@ -71,11 +72,34 @@ class Ground(unittest.TestCase):
         for t in np.linspace(0, 1, 9): self.assertLess(float((self.z(*(l * (1 - t) + r * t).T) - (zl * (1 - t) + zr * t)).max()), .12)
 
 
-class Data(unittest.TestCase):
-    def test_curbs_are_closed_shapes_beside_the_walks(self):
-        c = json.loads((CITY / 'curbs.json').read_text()); walks = json.loads((CITY / 'walks.json').read_text()); self.assertGreater(len(c['blocks']), 150)
-        near = shapely.union_all([LineString([(x, -z) for x, z in w['line']]).buffer(400) for w in walks])
-        for r in c['blocks'] + c['islands']: self.assertGreaterEqual(len(r), 3); self.assertTrue(near.intersects(shapely.Polygon(r).buffer(0)))
+class City(unittest.TestCase):
+    def test_ground_behind_the_strip_along_a_park_is_no_road(self):
+        c = Curbs([BLOCKS[0], corners(box(-20, -11, 420, -8))], [], [[(0, 0), (400, 0)]], [STREET]); self.assertTrue(c.road.contains(Point(200, -7.5))); self.assertFalse(c.road.intersects(box(20, -26, 380, -11.5)))
+
+    def test_a_dead_end_stops_where_the_street_does(self):
+        end = LineString([(0, 0), (200, 0)]); c = Curbs([corners(box(-20, 8, 200, 80)), corners(box(-20, -80, 200, -8))], [], [end], [end]); self.assertTrue(c.road.contains(Point(198, 5))); self.assertFalse(c.road.intersects(box(202, -30, 240, 30)))
+        bulb = Curbs([corners(box(-20, -80, 300, 80).difference(box(-20, -8, 190, 8)).difference(Point(200, 0).buffer(14)))], [], [end], [end]); self.assertTrue(bulb.road.contains(Point(210, 0)))
+
+    def test_a_short_gap_in_a_curb_is_closed_straight_and_a_side_street_stays_open(self):
+        south = [corners(box(-20, -80, 180, -8)), corners(box(210, -80, 420, -8))]; c = Curbs([BLOCKS[0], *south], [], [STREET], [STREET]); self.assertTrue(c.road.contains(Point(195, -7.5))); self.assertFalse(c.road.contains(Point(195, -12)))
+        side = LineString([(195, 0), (195, -70)]); c = Curbs([BLOCKS[0], *south], [], [STREET], [STREET, side]); self.assertTrue(c.road.contains(Point(195, -12)))
+
+    def test_squares_together_are_the_same_as_all_at_once(self):
+        cross = LineString([(97, -75), (97, 75)]); blocks = [corners(b) for b in (box(-20, 8, 90, 80), box(104, 8, 420, 80), box(-20, -80, 90, -8), box(104, -80, 420, -8))]; streets = [STREET, cross]
+        one = Curbs(blocks, [corners(box(250, 3, 270, 5))], streets, streets); many = Curbs.whole(blocks, [corners(box(250, 3, 270, 5))], streets, size=100); self.assertGreater(len(many.squares), 4)
+        for k in ('zone', 'road', 'walk', 'islands'): self.assertLess(getattr(one, k).symmetric_difference(getattr(many, k)).area, 3, k)      # of some 48,000: squares are cut on a grid of a centimetre
+        for k in ('road', 'walk'): self.assertLess(getattr(many.near(box(60, -40, 240, 40)), k).symmetric_difference(getattr(one, k).intersection(box(60, -40, 240, 40))).area, 1, k)
+
+
+class Fetched(unittest.TestCase):
+    """cities/sfbayarea/curbs.py: lines from the city made into closed blocks."""
+    def test_open_lines_join_end_to_end_whichever_way_they_run(self):
+        a, b, c = [(0, 0), (50, 0)], [(50, 40), (50.5, 0.2)], [(50, 40.4), (0, 40)]; line, = fetched.join([a, b, c]); self.assertEqual({tuple(line[0]), tuple(line[-1])}, {(0, 0), (0, 40)}); self.assertEqual(len(line), 6)
+        self.assertEqual(len(fetched.join([a, [(60, 0), (90, 0)]])), 2)
+
+    def test_an_end_joins_its_nearest_and_only_once(self): self.assertEqual(sorted(len(l) for l in fetched.join([[(0, 0), (10, 0)], [(10.2, 0), (20, 0)], [(11, 0), (11, 9)]])), [2, 4])
+
+    def test_lines_that_run_in_a_ring_are_kept(self): self.assertEqual([len(l) for l in fetched.join([[(0, 0), (9, 0)], [(9, 0), (9, 9)], [(9, 9), (0, 0)]])], [6])
 
 
 if __name__ == '__main__': unittest.main()

@@ -61,8 +61,8 @@ def merge(cuts, length):
 class Place:
     """The curbs and crosswalks near some streets: every line between curbs is held against them, so they must be few."""
     def __init__(s, curbs, crossings):
-        s.open = shapely.union_all([p for p in shapely.get_parts(curbs.road.difference(curbs.islands)) if p.geom_type == 'Polygon']); s.edge = s.open.boundary; shapely.prepare(s.open); shapely.prepare(s.edge)
-        s.walked = shapely.union_all([c.line.buffer(CROSSWALK / 2 + 0.9, cap_style='flat') for c in crossings])
+        s.open = shapely.union_all([p for p in shapely.get_parts(curbs.road.difference(curbs.islands)) if p.geom_type == 'Polygon']); s.edge = s.open.boundary or LineString(); shapely.prepare(s.open); shapely.prepare(s.edge)
+        s.zone = curbs.zone; s.walked = shapely.union_all([c.line.buffer(CROSSWALK / 2 + 0.9, cap_style='flat') for c in crossings])
 
     def kept(s, lines): return [q for p in lines for q in parts(p.intersection(s.open).difference(s.walked)) if q.length > 3]
 
@@ -84,7 +84,7 @@ class Markings:
     @classmethod
     def open_file(cls, path, curbs, ways, pool=map): return cls(json.load(open(path, encoding='utf8')), curbs, ways, pool)
 
-    def groups(s, size=2000):
+    def groups(s, size=500):
         """Streets and crossings by where their middles lie."""
         by = collections.defaultdict(lambda: ([], []))
         for part, things in enumerate((s.ways, s.cross)):
@@ -99,7 +99,7 @@ class Markings:
         cuts = {k: s.breaks(k) for k in ways}; out = []
         for k in ways:
             if place: out += s.lanes(k, place)
-            out += s.halves(k, cuts[k])
+            out += s.halves(k, cuts[k], place)
         for k in cross: out += s.crosswalk(s.cross[k], place)
         for k in ways: out += s.stoplines(s.ways[k], place)
         return cuts, out
@@ -188,14 +188,14 @@ class Markings:
             at.append((a[0], q + n * a[1]) if a and a[1] > 0.8 else None)
         for paint, g in s.runs(at): yield from (Stroke(q, DOUBLE if paint == YELLOW else THIN, paint) for q in place.kept([g]))
 
-    def halves(s, k, cuts):
+    def halves(s, k, cuts, place):
         """The same where no curb is mapped: each half keeps its own line along its edge, and plain road fills a gap too narrow for a median."""
         w = s.ways[k]
         if not w.one: return
         ends = [0.0, *(e for c in cuts for e in c), w.line.length]; edge = w.w / 2 - EDGE
         for a, b in zip(ends[::2], ends[1::2]):
             if b - a < 6: continue
-            for l in parts(shapely.ops.substring(w.line, a, b).difference(s.curbs.zone) if s.curbs else shapely.ops.substring(w.line, a, b)):
+            for l in parts(shapely.ops.substring(w.line, a, b).difference(place.zone) if place else shapely.ops.substring(w.line, a, b)):
                 at = list(s.facing(w, l, 8)); gap = [None if far is None else far - (w.w + s.ways[o].w) / 2 for _, _, far, o in at]
                 fill = [(FILL, q + n * (w.w + g) / 2) if g is not None and -0.6 < g <= GAP - 2 * (0.8 - EDGE + 0.25) and k < o else None for (q, n, _, o), g in zip(at, gap)]
                 line = [None if g is None else (SINGLE, q + n * edge) if g > -0.6 else (YELLOW, q + n * far / 2) if k < o else None for (q, n, far, o), g in zip(at, gap)]
@@ -204,7 +204,7 @@ class Markings:
                     if g.length > 3: yield Stroke(g, DOUBLE if paint == YELLOW else THIN, paint, w.line)
 
     def lanes(s, k, place):
-        w = s.ways[k]; g = w.line.intersection(s.curbs.zone)
+        w = s.ways[k]; g = w.line.intersection(place.zone)
         if g.is_empty: return
         cut = shapely.union_all([place.walked] + [LineString([w.line.interpolate(max(0, at - 30)), w.line.interpolate(min(w.line.length, at + 30))]).buffer(20, cap_style='flat').intersection(o.line.buffer(o.w / 2 + PARKED)) for o, at, _ in s.meets(w)])
         lw = (w.w - MARGIN[w.cls]) / w.lanes
