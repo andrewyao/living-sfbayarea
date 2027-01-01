@@ -48,7 +48,7 @@ export function parkCars(strips: Strip[], x: number, z: number, r: number, walk?
       const a = along(q, Math.max(0, s - 6)), b = along(q, Math.min(len(q), s + 6)); if (a.dx * b.dx + a.dz * b.dz < 0.97) continue;
       for (const side of [1, -1]) {
         // beside a mapped curb where there is one, if the lanes leave room; else at the edge of the lanes
-        const edge = q.w / 2, on = (d: number) => paved(m.x - m.dz * side * d, m.z + m.dx * side * d); let curb = 0; if (on(edge + 0.3)) { curb = edge + 0.3; while (curb < edge + 9 && on(curb + 0.4)) curb += 0.4; if (curb < edge + 1.8) continue; }
+        const edge = q.w / 2, on = (d: number) => paved(m.x - m.dz * side * d, m.z + m.dx * side * d); let curb = 0; if (on(edge + 0.3)) { curb = edge + 0.3; while (curb < edge + 9 && on(curb + 0.4)) curb += 0.4; if (curb < edge + 1.8) continue; } else if (on(0)) continue;
         const off = side * (curb ? curb - 1.15 : edge + 0.2), px = m.x - m.dz * off, pz = m.z + m.dx * off;
         if (chance(px, pz, 1) > TAKEN || kept(px, pz) || (walk && nearestOn(walk, px, pz).off < CLEAR + 1.1) || strips.some((o) => o !== q && inTheWay(o, px, pz, m)) || (q.one && side < 0 && strips.some((o) => o !== q && facing(o, m)))) continue;
         if (out.some((o) => Math.hypot(o.x - px, o.z - pz) < PLACE * 0.85)) continue;

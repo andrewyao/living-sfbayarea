@@ -95,6 +95,7 @@ describe('parked cars', () => {
   });
   it('leave alone the ground a city keeps clear', () => { const some = parkCars(ROADS, 0, 0, 260, undefined, undefined, (x) => x < 0); expect(some.length).toBeGreaterThan(5); expect(some).toEqual(parked.filter((p) => p.x >= 0)); });
   it('are the same ones every time', () => { expect(parkCars(ROADS, 0, 0, 260)).toEqual(parked); });
+  it('stand on no sidewalk of a street narrower than its lanes', () => { const road = [strip([[0, 0], [200, 0]])], half = road[0].w / 2; expect(parkCars(road, 100, 0, 200, undefined, (_x, z) => Math.abs(z) < half - 0.5)).toEqual([]); expect(parkCars(road, 100, 0, 200, undefined, (_x, z) => Math.abs(z) < half + 3).length).toBeGreaterThan(5); });
 });
 
 describe('mapped curbs', () => {
