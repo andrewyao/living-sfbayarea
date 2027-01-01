@@ -68,6 +68,18 @@ Footprints come from OpenStreetMap and Overture. A tower mapped in pieces is bui
 
 Google's 3D Tiles and Street View are not used: [their terms](https://cloud.google.com/maps-platform/terms) do not allow building models from them or showing Street View beside another map.
 
+## Paint and curbs
+
+Every street in the Bay Area has lane lines that stop at junctions. Divided streets have yellow lines along the median. Crosswalks and stop lines are drawn where OpenStreetMap records them:
+
+- **Crosswalks** appear only where the map says one is painted. Central San Francisco has about 11 to a kilometer of street, Oakland and San Jose about 5, and Fremont, Concord and Livermore about 1, so in many suburbs a missing crosswalk only means nobody has mapped it. Three in ten are mapped as a single spot, and those are drawn straight across the road.
+- **Stop lines** are drawn at mapped stop signs, and before a crosswalk at a traffic signal.
+- **Yellow center lines** are drawn on every two-way street. Many quiet streets have none in real life.
+
+In San Francisco, 1,480 of 1,750 km of street also run from curb to curb, with their real width, islands, bike lanes and parking lines. The city last changed its curb map in 2016, so newer bulb-outs and protected bike lanes can be missing. A street whose curbs are missing from that map, or that was rebuilt since, keeps a standard width.
+
+Paint fades out as you zoom away, and the **Photo** layer covers it. Turn arrows and painted words are not drawn. Seen from above, the simulated cars pass under crosswalk stripes.
+
 ## Walk a street
 
 Press the walking figure in the toolbar, or G, and pick Market, Valencia or Lombard Street to walk its length. A walk begins at eye level, in the right-hand lane as if you were driving, and slows behind a car in front. **Above** lifts it over the street. The fronts you pass are drawn, not photographed: they do not show what a building really looks like. The ground follows a 31 m grid, so Lombard's crooked block is smoother than the real one.

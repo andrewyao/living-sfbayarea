@@ -51,6 +51,10 @@ tiles). Boston has its own (`cities/boston/bake.sh`), described here, which adds
 5. `codec` rewrites every section as per-component deltas, zigzag and byte planes before gzip. That cuts the city by more than half,
    losslessly, and decodes in a worker in about 0.2 ms a tile.
 
+**Streets.** `osm_paint` lists the crossings, stop signs and bike lanes in the OSM extract, and `markings` turns them into strokes, working out each
+block once for the whole region so that nothing jumps at a tile's edge. Where a city has a curb map, `curbs` works out the road and sidewalk
+in 1 km squares before the tiles are baked. The page raises the sidewalks only for tiles near a street walk, and reads those tiles again to do it.
+
 Local frame: metres east and south of the city's centre (42.3554 N, 71.0605 W for Boston), y up. `shared/geo.ts` and `tools/bake/geo.py`
 both take it from `cities/<id>/city.json`.
 Vertices are `SNORM16×4` + `UNORM8×4`, 12 bytes. Normalized formats matter: non-normalized ones are converted on the CPU by D3D and
@@ -96,8 +100,9 @@ Boston's are made by `cities/boston/bake/fetch_records.py` and `records.py`, the
   (integer bit tests, since floating-point powers of two are not exact on every GPU). All far terrain and skyline is fetched in the background after the first
   view, so no flight outruns the ground. Mid and far building tiles carry the real, vertex-clustered form of every tower, so the
   skyline never collapses to boxes. LRU eviction under a byte budget.
-- **ground**: one shader for all surfaces. Overlays use painter's order with no depth writes. Lane markings, a hierarchy of street
+- **ground**: one shader for all surfaces. Overlays use painter's order with no depth writes. Lane lines, a hierarchy of street
   light (arterials bright, side streets dim, park paths dark) and representative cars are procedural.
+  Crosswalks, stop lines and median lines are thin strips from the bake. A road is cut where its lines break, and `roadStrips` joins it again for the cars.
 - **buildings**: facades, windows and occupancy by hour are procedural; the form is measured. Beyond window range a facade still
   shows its floors as bands, lit floor by floor at night. Named landmarks from the City's model get their known material
   (the gilded State House dome, the Hancock's mirror glass, white steeples, the CITGO sign).

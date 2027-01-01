@@ -153,3 +153,11 @@ The Bay Area's time panel has a slider for the years ahead, from San Francisco's
 - **Not done:** hiding the buildings a project will replace, shadows, and the other Bay Area cities.
 - **One script draws the buildings** (`future.py`). Research on single projects (`planned/projects.json`, by barrybecker4) replaces what it reads from the pipeline: height, lots, source link and, for 469 Stevenson Street, the shape from the plans. It is used before a person has checked it, because the alternative is a script's guess, and the card says it is unchecked.
 - **Planned transit and street works** (`planned/works.json`, by barrybecker4) are overlays with a list under the slider. Unlike the buildings they have no other source, so an unchecked one is baked only for a preview.
+
+## Paint on every street, curbs across San Francisco (Jan 1, 2027)
+
+- **Only recorded crosswalks.** A crossing is drawn when OpenStreetMap gives it a painted style. Guessing one at every junction would fill the suburbs, but it would show crosswalks that are not there.
+- **Lane lines stay in the shader.** Drawing each line as its own strip would add millions of vertices. Cutting each road at its junctions adds about 4%.
+- **The curb map is checked, not trusted.** It comes from working drawings. Road is paved only as far as the first curb seen from the middle of a street, because a park is often mapped as a thin strip along its edge. A street with more than 45 m of curb missing on one side, or that runs more than 20 m through a mapped block, keeps its set width there.
+- **No new files.** The published site is close to its host's limit on files, so paint and curbs go inside the ground tiles.
+- **Not done:** turn arrows, painted words, curb ramps, and simulated cars that pass over the crosswalks when seen from above.
