@@ -9,6 +9,7 @@ import { buildingMaterial, depthMaterial, farDepthMaterial } from './buildings.t
 import { waterMaterial, shore } from './water.ts';
 import type { Sections } from './codec.ts';
 import { kerbs } from './kerbs.ts';
+import { pavement, type Roads, type Strip } from './roads.ts';
 import { bareGeometry, firDepth, firGeometry, firMaterial, lampMaterial, fineBare, fineLeafy, fineTreeMaterial, fineTrees, leafyGeometry, palmGeometry, splitTrees, treeDepth, treeMaterial, treeUniforms, treesNear, type Shape, type Stand } from './trees.ts';
 
 export interface CityMeta {
@@ -17,7 +18,7 @@ export interface CityMeta {
   tiles: Record<'g' | 'f' | 'b' | 'm' | 'l' | 't', [number, number][]>; hoods: { n: string; x: number; y: number; a: number; r: [number, number][] }[]; styles: string[];
 }
 interface Grid { gw: number; gh: number; cell: number }
-type Decoded = { head: any; s: Sections; bytes: number };
+type Decoded = { head: any; s: Sections; bytes: number; streets?: Roads };
 interface Tile { key: string; kind: string; tx: number; ty: number; cx: number; cz: number; state: 0 | 1 | 2 | 3; objs: THREE.Object3D[]; used: number; info?: Int16Array; names?: string[]; bytes: number; wantT: number; fails: number; roads?: Strip[]; decks?: Strip[]; paved?: ((x: number, z: number) => boolean) | null; walked?: ((x: number, z: number) => boolean) | null; /** its curbs are mapped, and its sidewalks still lie flat */ curbed?: boolean; stands?: THREE.Mesh[] }
 
 /** normalized int16 -> metres */
@@ -41,63 +42,8 @@ export function geom(p: Int16Array, a: Uint8Array, i: Uint16Array | Uint32Array,
   return g;
 }
 
-/** One road as it is drawn in one tile: its middle line, how far along each point is, its width in metres and its lanes. */
-export interface Strip { x: number[]; z: number[]; s: number[]; w: number; lanes: number; one: boolean; link: boolean; mat: number; box: [number, number, number, number]; /** heights, for a bridge; any other road lies on the ground */ y?: number[]; /** for each lane, how far right a car must move over to miss a median or a sidewalk, every ROOM metres */ over?: Float32Array[] }
-const ROOM = 8, EDGE: Record<number, number> = { 30: 2, 31: 1.6, 32: 2.4 };
-/** How far right of the middle a lane lies, counting lanes from the left (as the ground shader has it, but never too narrow for two cars to pass if the road has the room). */
-export const laneAt = (q: Strip, lane: number) => { const w = Math.max((q.w - EDGE[q.mat]) / q.lanes, Math.min(2.3, q.w / q.lanes)); return (lane + 0.5) * w - (q.lanes * w) / 2; };
-/** How far over from its lane a car is, that far along. */
-export const overAt = (q: Strip, lane: number, s: number) => { const o = q.over?.[lane]; if (!o) return 0; const t = Math.min(o.length - 1, Math.max(0, s / ROOM)), i = Math.min(o.length - 2, t | 0); return o[i] + (o[i + 1] - o[i]) * (t - i); };
-/** A road's lanes are drawn by its width alone, and the real one may have an island in them or be narrower: finds where, and the way round. */
-export function findRoom(q: Strip, road: (x: number, z: number) => boolean, walk: (x: number, z: number) => boolean) {
-  const L = q.s[q.s.length - 1], n = Math.max(2, Math.ceil(L / ROOM) + 1), over = Array.from({ length: q.lanes }, () => new Float32Array(n)); let any = false;
-  for (let k = 0, i = 1; k < n; k++) {
-    const s = Math.min(L, k * ROOM); while (i < q.s.length - 1 && q.s[i] < s) i++; const d = q.s[i] - q.s[i - 1] || 1, t = (s - q.s[i - 1]) / d, dx = (q.x[i] - q.x[i - 1]) / d, dz = (q.z[i] - q.z[i - 1]) / d, x = q.x[i - 1] + dx * d * t, z = q.z[i - 1] + dz * d * t;
-    const on = (o: number) => { const X = x - dz * o, Z = z + dx * o; return road(X, Z) && !walk(X, Z); }, fits = (o: number) => on(o) && on(o - 1) && on(o + 1), mine = (o: number, to: number) => q.one || to * Math.sign(o) > 1.05;
-    for (let l = 0; l < q.lanes; l++) { const o = laneAt(q, l); if (fits(o)) continue; for (let e = 0.4; e < 3.7; e += 0.4) { const side = mine(o, o + e) && fits(o + e) ? e : mine(o, o - e) && fits(o - e) ? -e : 0; if (side) { over[l][k] = side; any = true; break; } } }
-  }
-  // over before what is in the way, and back after it
-  if (any) q.over = over.map((o) => o.map((v, k) => { const a = o[k - 1] ?? v, b = o[k + 1] ?? v; return v || (Math.abs(a) > Math.abs(b) ? a : b); }));
-}
-/** Added to a road's lane count where its lines break, as at a junction (tools/bake/markings.py PAINTED). It is the same road there. */
-const PAINTED = 64;
-/** Reads the roads back out of the ground overlay, where each is a ribbon of vertices in pairs, left then right. */
-export function roadStrips(p: Int16Array, a: Uint8Array, ox: number, oz: number, raised = false): Strip[] {
-  const out: Strip[] = [], n = p.length / 4, pair = (i: number) => i + 1 < n && a[i * 4] >= MATS.street && a[i * 4] <= MATS.highway && a[i * 4 + 1] === 0 && a[i * 4 + 5] === 255 && a[i * 4 + 4] === a[i * 4];
-  const same = (i: number, j: number) => [0, 2, 3, 4, 6].every((k) => Math.abs(p[i * 4 + k] - p[j * 4 + k]) <= 1);
-  for (let i = 0; i < n;) {
-    if (!pair(i) || !pair(i + 2)) { i++; continue; }
-    const mat = a[i * 4], w = a[i * 4 + 2], info = a[i * 4 + 3], q: Strip = { x: [], z: [], s: [], w: w / 4, lanes: Math.max(1, info & 15), one: (info & 16) > 0, link: (info & 32) > 0, mat, box: [Infinity, Infinity, -Infinity, -Infinity], ...(raised ? { y: [] } : {}) };
-    // the length along the road only grows within one ribbon, so a step back is the start of the next
-    for (let along = -Infinity; pair(i) && a[i * 4] === mat && a[i * 4 + 2] === w && ((a[i * 4 + 3] ^ info) & ~PAINTED) === 0 && (p[i * 4 + 3] > along || same(i, i - 2)); i += 2) {
-      if (along > -Infinity && same(i, i - 2)) continue; // where the lines break the ribbon is cut, and the next one begins on the same spot
-      along = p[i * 4 + 3]; const x = (p[i * 4] + p[i * 4 + 4]) / 32 + ox, z = (p[i * 4 + 2] + p[i * 4 + 6]) / 32 + oz, k = q.x.length;
-      q.s.push(k ? q.s[k - 1] + Math.hypot(x - q.x[k - 1], z - q.z[k - 1]) : 0); q.x.push(x); q.z.push(z); q.y?.push((p[i * 4 + 1] + p[i * 4 + 5]) / 32); const b = q.box; b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z);
-    }
-    if (q.x.length > 1 && q.s[q.s.length - 1] > 1) out.push(q);
-  }
-  return out;
-}
-/** A filled road surface with no lanes of its own, between mapped curbs (tools/bake/bake.py PAVED). */
-const PAVED = 240, YARD = 16;
 /** Metres from a walk to the middle of a tile whose sidewalks are raised for it: a step is too small to see much further. */
 const CURBS_IN = 1100;
-/** Whether any street of a tile runs between mapped curbs. */
-const curbed = (a: Uint8Array) => { for (let i = 0; i < a.length; i += 4) if (a[i] === MATS.street && a[i + 3] === PAVED) return true; return false; };
-/** The road surface between mapped curbs in one tile, or the sidewalks beside it; null where none is mapped. */
-export function pavement(p: Int16Array, a: Uint8Array, idx: ArrayLike<number>, ox: number, oz: number, what: 'road' | 'sidewalk' = 'road'): ((x: number, z: number) => boolean) | null {
-  const yards = new Map<number, number[]>(), key = (i: number, j: number) => i * 4096 + j;
-  for (let t = 0; t + 2 < idx.length; t += 3) {
-    const o = idx[t] * 4; if (what === 'road' ? a[o + 3] !== PAVED || a[o] !== MATS.street : a[o] !== MATS.sidewalk || a[o + 1] !== 128 || a[o + 2] !== 0) continue; const q = [0, 1, 2].flatMap((k) => [p[idx[t + k] * 4] / 16 + ox, p[idx[t + k] * 4 + 2] / 16 + oz]), X = [q[0], q[2], q[4]], Z = [q[1], q[3], q[5]];
-    for (let i = Math.floor((Math.min(...X) - ox) / YARD); i <= Math.floor((Math.max(...X) - ox) / YARD); i++) for (let j = Math.floor((Math.min(...Z) - oz) / YARD); j <= Math.floor((Math.max(...Z) - oz) / YARD); j++) yards.get(key(i, j))?.push(...q) ?? yards.set(key(i, j), [...q]);
-  }
-  if (!yards.size) return null;
-  return (x, z) => {
-    const l = yards.get(key(Math.floor((x - ox) / YARD), Math.floor((z - oz) / YARD))); if (!l) return false;
-    for (let t = 0; t < l.length; t += 6) { const s = (i: number, j: number) => (l[t + j] - l[t + i]) * (z - l[t + i + 1]) - (l[t + j + 1] - l[t + i + 1]) * (x - l[t + i]), u = s(0, 2), v = s(2, 4), w = s(4, 0); if ((u >= 0 && v >= 0 && w >= 0) || (u <= 0 && v <= 0 && w <= 0)) return true; }
-    return false;
-  };
-}
 /** Streams and level-of-details the baked city. */
 export class City {
   group = new THREE.Group();
@@ -119,9 +65,9 @@ export class City {
   private farDepth = farDepthMaterial(this.keepVec);
 
   private workers: Worker[] = []; private jobs = new Map<number, { ok: (d: any) => void; no: (e: unknown) => void }>(); private jid = 0;
-  private decode(url: string, grid?: Grid): Promise<any> {
+  private decode(url: string, grid?: Grid, mid?: [number, number]): Promise<any> {
     if (!this.workers.length) for (let i = 0; i < Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 1)); i++) { const w = new Worker(new URL('./tile.worker.ts', import.meta.url), { type: 'module' }); w.onmessage = (e) => { const j = this.jobs.get(e.data.id); this.jobs.delete(e.data.id); if (e.data.error) j?.no(e.data.error); else j?.ok(e.data); }; this.workers.push(w); }
-    return new Promise((ok, no) => { const id = ++this.jid; this.jobs.set(id, { ok, no }); this.workers[id % this.workers.length].postMessage({ id, url, grid }); });
+    return new Promise((ok, no) => { const id = ++this.jid; this.jobs.set(id, { ok, no }); this.workers[id % this.workers.length].postMessage({ id, url, grid, mid }); });
   }
   private async loadTerrain(file: string, g: Grid) {
     const { metres, tex } = (await this.decode(`/city/${file}.bin?v=${this.version}`, { gw: g.gw, gh: g.gh, cell: g.cell })) as { metres: Float32Array; tex: Uint16Array }, m = this.meta;
@@ -186,11 +132,12 @@ export class City {
     const stand = this.stands.get(t); if (stand) { this.group.remove(stand); stand.geometry.dispose(); this.stands.delete(t); }
     const R = t.kind === 'f' || t.kind === 'l' ? 2900 : 740;
     if (t.kind === 'g') {
+      Object.assign(t, d.streets);
       if (s.bp) add(this.pictured(new THREE.Mesh(geom(s.bp, s.ba, s.bi, R), this.mats.base), t), 0);
       if (s.wp) { raiseReflectingPool(s.wp, t.cx, -t.cz, (e, n) => this.height(e, -n)); add(new THREE.Mesh(geom(s.wp, s.wa, s.wi, R), this.mats.water), 4); (t as any).wet = Math.abs(this.height(t.cx, t.cz) - 2) < 6; }
-      if (s.op) { add(this.pictured(new THREE.Mesh(geom(s.op, s.oa, s.oi, R), this.mats.overlay), t), 1); this.learnStreets(t, s.op, s.oa); t.roads = roadStrips(s.op, s.oa, t.cx, t.cz); t.curbed = curbed(s.oa); if (t.curbed) { const road = pavement(s.op, s.oa, s.oi, t.cx, t.cz), walk = pavement(s.op, s.oa, s.oi, t.cx, t.cz, 'sidewalk'); if (road && walk) for (const q of t.roads) findRoom(q, road, walk); } }
-      if (s.sp) { add(new THREE.Mesh(geom(s.sp, s.sa, s.si, R + 500), this.mats.structure), 6, true); t.decks = roadStrips(s.sp, s.sa, t.cx, t.cz, true); }
-      if (s.dp) { add(new THREE.Mesh(geom(s.dp, s.da, s.di, R + 500), this.mats.raised), 6, true); t.decks = [...(t.decks ?? []), ...roadStrips(s.dp, s.da, t.cx, t.cz, true)]; }
+      if (s.op) { add(this.pictured(new THREE.Mesh(geom(s.op, s.oa, s.oi, R), this.mats.overlay), t), 1); this.learnStreets(t, s.op, s.oa); }
+      if (s.sp) add(new THREE.Mesh(geom(s.sp, s.sa, s.si, R + 500), this.mats.structure), 6, true);
+      if (s.dp) add(new THREE.Mesh(geom(s.dp, s.da, s.di, R + 500), this.mats.raised), 6, true);
     } else if (t.kind === 'f') {
       if (s.bp) { const o = new THREE.Mesh(geom(s.bp, s.ba, s.bi, R), this.mats.far); masked(o, 'gmask'); add(o, 0); }
       if (s.wp) { raiseReflectingPool(s.wp, t.cx, -t.cz, (e, n) => this.height(e, -n)); const o = new THREE.Mesh(geom(s.wp, s.wa, s.wi, R), this.mats.waterFar); masked(o, 'gmask'); add(o, 4); }
@@ -245,7 +192,7 @@ export class City {
       const t = this.queue.shift()!;
       if (this.frame - t.used > 90) { t.state = 0; continue; }
       this.inflight++;
-      this.decode(this.url(t))
+      this.decode(this.url(t), undefined, t.kind === 'g' ? [t.cx, t.cz] : undefined)
         .then((d) => this.ready.push(() => { this.build(t, d); t.state = 2; this.built++; }))
         .catch(() => { t.fails++; setTimeout(() => { t.state = 0; }, Math.min(30000, 1000 * 2 ** t.fails)); })
         .finally(() => { this.inflight--; });

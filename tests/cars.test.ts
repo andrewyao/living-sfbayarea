@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { along, CLEAR, driversLane, laneAt, parkCars, Traffic, wayOf, type Walker } from '../web/src/live/cars.ts';
-import { findRoom, pavement, roadStrips, type Strip } from '../web/src/engine/tiles.ts';
+import { findRoom, pavement, roadStrips, type Strip } from '../web/src/engine/roads.ts';
 import { nearestOn, type Line } from '../web/src/engine/path.ts';
 
 const strip = (pts: [number, number][], o: Partial<Strip> = {}): Strip => {

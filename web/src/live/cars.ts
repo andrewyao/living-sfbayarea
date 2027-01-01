@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import type { Engine } from '../engine/engine.ts';
 import { U } from '../engine/env.ts';
+import { isPhone } from '../engine/device.ts';
 import { groundSpan } from '../engine/camera.ts';
 import { headingAt, nearestOn, pointAt, type Line } from '../engine/path.ts';
-import { laneAt, overAt, type Strip } from '../engine/tiles.ts';
+import { laneAt, overAt, stretch, type Strip } from '../engine/roads.ts';
 import { CAR_LENGTH, carGeometry, miniature, type CarKind } from './car-shapes.ts';
 import { Batch, underCar, underCarGeometry } from './models.ts';
 
@@ -34,11 +35,11 @@ const kindOf = (r: number, driving = false): CarKind => (driving && r > 0.88 ? '
 const WHITE = 0;
 /** The middle of a strip s metres along it, and the way it runs there. */
 export function along(q: Strip, s: number): Spot {
-  let i = 1; while (i < q.s.length - 1 && q.s[i] < s) i++; const d = q.s[i] - q.s[i - 1] || 1, t = (s - q.s[i - 1]) / d, dx = (q.x[i] - q.x[i - 1]) / d, dz = (q.z[i] - q.z[i - 1]) / d;
+  const i = stretch(q, s), d = q.s[i] - q.s[i - 1] || 1, t = (s - q.s[i - 1]) / d, dx = (q.x[i] - q.x[i - 1]) / d, dz = (q.z[i] - q.z[i - 1]) / d;
   return { x: q.x[i - 1] + dx * d * t, z: q.z[i - 1] + dz * d * t, dx, dz };
 }
 /** The height of a bridge s metres along it. */
-const heightOn = (q: Strip, s: number) => { const y = q.y!; let i = 1; while (i < q.s.length - 1 && q.s[i] < s) i++; const t = Math.min(1, Math.max(0, (s - q.s[i - 1]) / (q.s[i] - q.s[i - 1] || 1))); return y[i - 1] + (y[i] - y[i - 1]) * t; };
+const heightOn = (q: Strip, s: number) => { const y = q.y!, i = stretch(q, s), t = Math.min(1, Math.max(0, (s - q.s[i - 1]) / (q.s[i] - q.s[i - 1] || 1))); return y[i - 1] + (y[i] - y[i - 1]) * t; };
 export { laneAt };
 /** Traffic keeps right: on a two-way road the right-hand half runs with the strip and the rest against it. */
 export const wayOf = (q: Strip, lane: number): 1 | -1 => (q.one || lane >= q.lanes * 0.5 ? 1 : -1);
@@ -87,11 +88,11 @@ export class Traffic {
   cars: Car[] = []; private strips: Strip[] = []; private have = new Set<Strip>(); private ends = new Map<string, [Strip, 0 | 1][]>(); private was: { x: number; z: number; low: boolean } | null = null; private seen: View | null = null; private full = 0; private hour = 1; private turning = false;
   constructor(private rnd: () => number = Math.random) {}
   setRoads(strips: Strip[]) {
-    this.strips = strips; this.have = new Set(strips); this.ends.clear();
+    this.strips = strips; this.have = new Set(strips); this.ends.clear(); this.exits.clear();
     for (const q of strips) for (const e of [0, 1] as const) { const i = e ? q.x.length - 1 : 0, k = keyAt(q.x[i], q.z[i]); this.ends.get(k)?.push([q, e]) ?? this.ends.set(k, [[q, e]]); }
     for (const c of this.cars) if (!this.have.has(c.on)) c.gone = true;
   }
-  clear() { this.cars = []; this.strips = []; this.have.clear(); this.ends.clear(); this.was = this.seen = null; }
+  clear() { this.cars = []; this.strips = []; this.have.clear(); this.ends.clear(); this.exits.clear(); this.was = this.seen = null; }
   /** Metres to the nearest car in the way of someone at a point going a way, Infinity when it is clear. One coming the other way counts only for a step `back`, toward those waiting behind. */
   room(x: number, z: number, dx: number, dz: number, back = false): number {
     let far = Infinity; for (const c of this.cars) { const rx = c.x - x, rz = c.z - z, front = rx * dx + rz * dz; if (front > 0 && front < 60 && Math.abs(rz * dx - rx * dz) < CLEAR && (back || c.dx * dx + c.dz * dz > -0.5)) far = Math.min(far, front - CAR_LENGTH[c.kind] / 2); }
@@ -109,7 +110,7 @@ export class Traffic {
   }
   /** The roads under a view from above, filled where it did not reach before. Cars already there drive on. */
   cover(v: View, strips: Strip[], volume: number, most: number) {
-    const old = this.seen, had = this.have, fill = Math.min(1.1, volume); this.setRoads(strips); this.cars = this.cars.filter((c) => !c.gone && Math.hypot(c.x - v.x, c.z - v.z) < v.r * 1.1); this.seen = { ...v }; this.full = this.want(v.r, 1, v.x, v.z); if (!old) this.hour = fill;
+    this.squares.clear(); const old = this.seen, had = this.have, fill = Math.min(1.1, volume); this.setRoads(strips); this.cars = this.cars.filter((c) => !c.gone && Math.hypot(c.x - v.x, c.z - v.z) < v.r * 1.1); this.seen = { ...v }; this.full = this.want(v.r, 1, v.x, v.z); if (!old) this.hour = fill;
     const share = Math.min(1, most / (this.full * fill || 1)), cell = (a: number) => Math.floor(a / 8), taken = new Map<string, Car[]>(), note = (c: Car) => { const k = `${cell(c.x)},${cell(c.z)}`; taken.get(k)?.push(c) ?? taken.set(k, [c]); }; for (const c of this.cars) note(c);
     const free = (x: number, z: number, dx: number, dz: number) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const c of taken.get(`${cell(x) + i},${cell(z) + j}`) ?? []) if (Math.hypot(c.x - x, c.z - z) < (c.dx * dx + c.dz * dz > 0.5 && Math.abs((c.x - x) * dz - (c.z - z) * dx) < 2 ? 8 : 2.6)) return false; return true; };
     for (const q of strips) {
@@ -143,7 +144,7 @@ export class Traffic {
     return v;
   }
   private advance(dt: number, w: Walker, r: number) {
-    this.squares.clear(); for (const c of this.cars) { const k = Math.floor(c.x / BLOCK) * 65536 + Math.floor(c.z / BLOCK), q = this.squares.get(k); if (q) q.push(c); else this.squares.set(k, [c]); }
+    for (const q of this.squares.values()) q.length = 0; for (const c of this.cars) { const k = Math.floor(c.x / BLOCK) * 65536 + Math.floor(c.z / BLOCK), q = this.squares.get(k); if (q) q.push(c); else this.squares.set(k, [c]); }
     const lanes = new Map<Strip, Car[][]>(); for (const c of this.cars) { let l = lanes.get(c.on); if (!l) lanes.set(c.on, (l = Array.from({ length: c.on.lanes }, () => []))); l[c.lane].push(c); }
     for (const l of lanes.values()) for (const row of l) row.sort((a, b) => (b.s - a.s) * b.way);
     for (const l of lanes.values()) for (const row of l) for (let i = 0; i < row.length; i++) this.drive(row[i], row[i - 1] ?? this.beyond(row[i], lanes), dt, w);
@@ -164,16 +165,23 @@ export class Traffic {
   private beyond(c: Car, lanes: Map<Strip, Car[][]>): Car | undefined {
     if ((c.way > 0 ? len(c.on) - c.s : c.s) > 25) return undefined; const n = this.next(c); if (!n) return undefined; const row = lanes.get(n.on)?.[n.lane]; return row?.[row.length - 1];
   }
-  private next(c: Car): { on: Strip; lane: number; way: 1 | -1; s: number } | null {
-    const q = c.on, i = c.way > 0 ? q.x.length - 1 : 0, j = c.way > 0 ? i - 1 : 1, dx = q.x[i] - q.x[j], dz = q.z[i] - q.z[j], l = Math.hypot(dx, dz) || 1, X = Math.round(q.x[i] / 2), Z = Math.round(q.z[i] / 2); let best: { on: Strip; way: 1 | -1 } | null = null, straight = -0.6;
+  /** The straightest road on from each end of each road, found once. */
+  private exits = new Map<Strip, { [way: number]: { on: Strip; way: 1 | -1 } | null }>();
+  private exit(q: Strip, way: 1 | -1): { on: Strip; way: 1 | -1 } | null {
+    let known = this.exits.get(q); if (!known) this.exits.set(q, (known = {})); if (known[way] !== undefined) return known[way];
+    const i = way > 0 ? q.x.length - 1 : 0, j = way > 0 ? i - 1 : 1, dx = q.x[i] - q.x[j], dz = q.z[i] - q.z[j], l = Math.hypot(dx, dz) || 1, X = Math.round(q.x[i] / 2), Z = Math.round(q.z[i] / 2); let best: { on: Strip; way: 1 | -1 } | null = null, straight = -0.6;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [o, e] of this.ends.get(`${X + a},${Z + b}`) ?? []) {
       if (o === q || (e && o.one)) continue; const u = e ? o.x.length - 1 : 0, v = e ? u - 1 : 1, ex = o.x[v] - o.x[u], ez = o.z[v] - o.z[u], cos = (dx * ex + dz * ez) / (l * (Math.hypot(ex, ez) || 1)) + (o.mat === q.mat ? 0.02 : 0); if (cos > straight) { straight = cos; best = { on: o, way: e ? -1 : 1 }; }
     }
+    return (known[way] = best);
+  }
+  private next(c: Car): { on: Strip; lane: number; way: 1 | -1; s: number } | null {
+    const q = c.on, best = this.exit(q, c.way);
     // at the end of a road it turns round
     if (!best) return q.one ? null : { on: q, lane: q.lanes - 1 - c.lane, way: c.way > 0 ? -1 : 1, s: c.way > 0 ? len(q) : 0 };
-    const o = best.on, open = o.lanes === 1 ? [0] : Array.from({ length: o.lanes }, (_, k) => k).filter((k) => o.one || wayOf(o, k) === best!.way); if (!open.length) return null;
+    const o = best.on, open = o.lanes === 1 ? [0] : Array.from({ length: o.lanes }, (_, k) => k).filter((k) => o.one || wayOf(o, k) === best.way); if (!open.length) return null;
     // the lane that lies nearest to the one it is in
-    const from = c.off * c.way, lane = open.reduce((a, b) => (Math.abs(laneAt(o, b) * best!.way - from) < Math.abs(laneAt(o, a) * best!.way - from) ? b : a)); return { on: o, lane, way: best.way, s: best.way > 0 ? 0 : len(o) };
+    const from = c.off * c.way, lane = open.reduce((a, b) => (Math.abs(laneAt(o, b) * best.way - from) < Math.abs(laneAt(o, a) * best.way - from) ? b : a)); return { on: o, lane, way: best.way, s: best.way > 0 ? 0 : len(o) };
   }
   private drive(c: Car, ahead: Car | undefined, dt: number, w: Walker) {
     let v = c.pace; const q = c.on, rest = c.way > 0 ? len(q) - c.s : c.s, turn = along(q, Math.min(len(q), Math.max(0, c.s + c.way * 9))); if (turn.dx * c.dx * c.way + turn.dz * c.dz * c.way < 0.92) v = Math.min(v, 3);
@@ -219,8 +227,8 @@ function within(q: Strip, x: number, z: number, r: number) { let n = 0; for (let
 const LAID = 0.05;
 /** Metres within which a car is drawn in full. */
 const DETAIL = 55;
-/** From above: how many metres a pixel may cover before cars are left to the paint on the road (ground.ts), and below which one is worth its door lines and wheels. */
-const FLAT = 0.7, CLOSE = 0.05;
+/** From above: how many metres a pixel covers when cars begin to be left to the road shader (ground.ts), from the rim inward, and when the last one is; and below how many one is worth round wheels. */
+const THIN = 0.55, FLAT = 0.72, CLOSE = 0.05;
 /** From above, at the best quality: how far round the middle of the view cars are solid, and how many there may be. */
 const WIDE = 1300, MANY = 3200;
 /** They drive this much further out than they are drawn, so that they come and go unseen; RIM is where that margin starts. */
@@ -256,18 +264,20 @@ export class Cars {
     this.traffic.step(dt, w, this.reach, U.uTraffic.value, this.most); this.draw();
   }
   private near = { x: 0, z: 0 };
+  /** Driving is work for the processor, which a phone has less of however good its graphics. */
+  private get share() { return isPhone() ? 0.4 : Math.max(0.5, this.en.city.quality); }
   private high: { at: View; built: number } | null = null;
   private leave() { this.high = null; this.traffic.clear(); U.uCarNear.value = 0; for (const b of this.batch.values()) b.flush(); }
   /** The round of ground the picture shows, as much of it as cars can be solid in. */
   private view(): View | null {
-    const { pose: p, cam, focus: f } = this.en.rig, most = WIDE * Math.max(0.5, this.en.city.quality); if (p.dist * U.uPx.value > FLAT) return null;
+    const { pose: p, cam, focus: f } = this.en.rig, most = WIDE * this.share, px = p.dist * U.uPx.value, left = Math.min(1, (FLAT - px) / (FLAT - THIN)); if (left < 0.04) return null;
     const s = groundSpan(p.dist, p.tilt, cam.aspect), wide = Math.min(s.side * 1.15, most * 0.8), far = Math.min(s.far, 2 * Math.sqrt(most ** 2 - wide ** 2) - s.near), a = (p.az * Math.PI) / 180, k = (far - s.near) / 2;
-    return { x: f.x + Math.sin(a) * k, z: f.z - Math.cos(a) * k, r: Math.min(most, Math.max(150, Math.hypot((far + s.near) / 2, wide))) };
+    return { x: f.x + Math.sin(a) * k, z: f.z - Math.cos(a) * k, r: left * Math.min(most, Math.max(150, Math.hypot((far + s.near) / 2, wide))) };
   }
   private above(dt: number) {
     if (this.on) { this.on = false; this.traffic.clear(); this.parked = []; this.at.x = Infinity; this.draw(); }
     const v = this.view(), city = this.en.city; if (!v) { if (this.high) this.leave(); return; }
-    const most = Math.round(MANY * Math.max(0.5, city.quality)), h = this.high, volume = U.uTraffic.value; if (!h || h.built !== city.built || Math.hypot(v.x - h.at.x, v.z - h.at.z) > h.at.r * 0.06 || Math.abs(v.r / h.at.r - 1) > 0.07) { this.high = { at: v, built: city.built }; const r = v.r * MARGIN; this.traffic.cover({ ...v, r }, city.roadsNear(v.x, v.z, r, true), volume, most); }
+    const most = Math.round(MANY * this.share), h = this.high, volume = U.uTraffic.value; if (!h || h.built !== city.built || Math.hypot(v.x - h.at.x, v.z - h.at.z) > h.at.r * 0.06 || Math.abs(v.r / h.at.r - 1) > 0.07) { this.high = { at: v, built: city.built }; const r = v.r * MARGIN; this.traffic.cover({ ...v, r }, city.roadsNear(v.x, v.z, r, true), volume, most); }
     this.traffic.flow(dt, volume, most); U.uCarNear.value = v.r; U.uCarAt.value.set(v.x, v.z);
     const eye = this.en.rig.cam.position, close = CLOSE / U.uPx.value, ball = this.ball;
     for (const c of this.traffic.cars) {

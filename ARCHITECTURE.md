@@ -103,7 +103,7 @@ Boston's are made by `cities/boston/bake/fetch_records.py` and `records.py`, the
 - **ground**: one shader for all surfaces. Overlays use painter's order with no depth writes. Lane lines, a hierarchy of street
   light (arterials bright, side streets dim, park paths dark) and representative cars are procedural.
   Crosswalks, stop lines and median lines are thin strips from the bake. A road is cut where its lines break, and `roadStrips` joins it again for the cars.
-  Near the view the cars are meshes driven by `live/cars.ts`, on the map as on a street walk. The shader draws flat ones only outside that circle (`uCarAt`, `uCarNear`).
+  Near the view the cars are meshes driven by `live/cars.ts`, on the map as on a street walk. The shader draws flat ones only outside that circle (`uCarAt`, `uCarNear`), which closes as you zoom out. The tile worker reads the roads (`engine/roads.ts`), and where curbs are mapped it finds each lane's way round a median.
 - **buildings**: facades, windows and occupancy by hour are procedural; the form is measured. Beyond window range a facade still
   shows its floors as bands, lit floor by floor at night. Named landmarks from the City's model get their known material
   (the gilded State House dome, the Hancock's mirror glass, white steeples, the CITGO sign).

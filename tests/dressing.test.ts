@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Batch } from '../web/src/live/models.ts';
 import { kerbs, PART, STEP } from '../web/src/engine/kerbs.ts';
 import { MATS } from '../web/src/engine/ground.ts';
-import { pavement } from '../web/src/engine/tiles.ts';
+import { pavement } from '../web/src/engine/roads.ts';
 import { curbFrom, dress, type Ground } from '../web/src/live/dressing.ts';
 import { FIXTURES, fixtureGeometry, HEADS } from '../web/src/live/street-shapes.ts';
 import { nearestOn, type Line } from '../web/src/engine/path.ts';
