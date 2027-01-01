@@ -82,6 +82,12 @@ class Curbs:
             s.road, s.walk, s.zone = (shapely.multipolygons([*a, *b]) for a, b in ((roads_, r), (walks_, w), (zones_, z)))
         for q in (s.zone, s.road, s.walk, s.islands, s.drawn): shapely.prepare(q)
 
+    def near(s, area):
+        """The part that lies in an area, for work that would be slow against all of it."""
+        c = object.__new__(Curbs)
+        for k in ('zone', 'road', 'walk', 'islands', 'drawn'): g = shapely.intersection(getattr(s, k), area); shapely.prepare(g); setattr(c, k, g)
+        return c
+
     def plant(s, at, reach=4.5, inside=0.6):
         """Where the trunks stand of trees (n, 2) known by the tops of their crowns: a crown leans out over the road, its trunk is behind the curb."""
         at = np.array(at, 'f8').reshape(-1, 2); p = shapely.points(at)

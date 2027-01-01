@@ -114,6 +114,11 @@ describe('paint on the road', () => {
   it('leaves the road under it its lanes', () => { const [q] = ribbon(0, 255, 64 + 16 + 3); expect(q.lanes).toBe(3); expect(q.one).toBe(true); expect(q.link).toBe(false); });
 });
 describe('roadStrips', () => {
+  it('reads a road whose lines break at a junction as one road', () => {
+    const p: number[] = [], a: number[] = [], piece = (xs: number[], info: number, z = 0) => { for (const x of xs) for (const e of [-1, 1]) { p.push(x * 16, 0, (z + e * 4) * 16, x * 4); a.push(30, e < 0 ? 0 : 255, 32, info); } };
+    piece([0, 40, 60], 2); piece([60, 80], 64 + 2); piece([80, 120], 2); piece([120, 200], 3); piece([0, 90], 64 + 2, 50);
+    const q = roadStrips(Int16Array.from(p), Uint8Array.from(a), 0, 0); expect(q.map((r) => [r.x, r.lanes])).toEqual([[[0, 40, 60, 80, 120], 2], [[120, 200], 3], [[0, 90], 2]]); expect(q[0].s).toEqual([0, 40, 60, 80, 120]);
+  });
   it('reads the middle, width and lanes of each road, and tells one ribbon from the next', () => {
     const p: number[] = [], a: number[] = [], add = (x: number, z: number, s: number, side: number, info: number) => { p.push(x * 16, 0, z * 16, s * 4); a.push(31, side, 32, info); };
     a.push(27, 128, 0, 0); p.push(0, 0, 0, 0); // a loose vertex, as a filled area leaves

@@ -87,7 +87,7 @@ void main(){
     road=1.; float ax=abs(vAcross), hw=vW8*.5, d=vAcross*hw, aa=px*.9; float n=floor(mod(vInfo,16.)+.5), one=step(15.5,mod(vInfo,32.));
     alb*=.94+.1*noise(vW.xz*.021); bool stroke=m==30&&vInfo>240.5;
     #ifdef WALK
-    if(street&&m>=30&&m<=32){ float k=stroke||vInfo>239.?0.:max(n,1.), w=(hw*2.-(m==32?2.4:m==31?1.6:2.))/max(k,1.); vec3 was=alb; asphalt(alb,N,rgh,px,d,w,k); alb=mix(alb,was*.62,smoothstep(.8,2.5,px)); }
+    if(street&&m>=30&&m<=32){ float k=stroke||vInfo>238.5?0.:max(n,1.), w=(hw*2.-(m==32?2.4:m==31?1.6:2.))/max(k,1.); vec3 was=alb; asphalt(alb,N,rgh,px,d,w,k); alb=mix(alb,was*.62,smoothstep(.8,2.5,px)); }
     #endif
     ${'' /* paint of its own along a stroke (tools/bake/markings.py), clear of which the road shows */}
     if(m==30&&vInfo>240.5){
@@ -172,11 +172,11 @@ void main(){
   if(m==19&&uLamps>.01){ vec2 c=vW.xz/70.; vec2 f=fract(c)-.5; float pool=exp(-dot(f,f)*9.)*step(.35,h21(floor(c))); emit+=vec3(1.,.72,.38)*alb*pool*uLamps*.9; }
   ${'' /* representative traffic: simulated, density follows observed/typical conditions */}
   ${'' /* near a visitor on a street the cars are solid (live/cars.ts) */}
-  if(uTrafficOn>.5&&m>=30&&m<=32&&vInfo<239.&&(uCarNear<1.||distance(vW.xz,cameraPosition.xz)>uCarNear)){
+  if(uTrafficOn>.5&&m>=30&&m<=32&&vInfo<238.5&&(uCarNear<1.||distance(vW.xz,cameraPosition.xz)>uCarNear)){
     float n=max(1.,floor(mod(vInfo,16.)+.5)), one=step(15.5,mod(vInfo,32.)), hw=vW8*.5, lw=(hw*2.-(m==32?2.4:m==31?1.6:2.))/n, d=vAcross*hw+lw*n*.5, ln=floor(d/lw);
     if(ln>=0.&&ln<n){
       float dir=one>.5?1.:(ln>=n*.5?1.:-1.); float spd=(m==32?24.:m==31?10.:7.5)*(.9+.2*h11(ln+3.)); float gap=m==32?42.:m==31?38.:74.;
-      float s=dir*vAlong-uTime*spd; float cell=floor(s/gap); float r=h21(vec2(cell+ln*17.,floor(vInfo)+7.)); float den=uTraffic*(m==32?.95:m==31?.7:.42);
+      float s=dir*vAlong-uTime*spd; float cell=floor(s/gap); float r=h21(vec2(cell+ln*17.,floor(mod(vInfo,64.))+7.)); ${'' /* the same car where the lines break */} float den=uTraffic*(m==32?.95:m==31?.7:.42);
       if(r<den){
         float o=fract(s/gap)*gap-gap*.5+(h11(cell*3.7+ln)-.5)*gap*.4, x=d-(ln+.5)*lw, big=step(.93,h11(cell+9.)); float L=2.2+big*2.4, W=.92+big*.25;
         float vis=smoothstep(2.6,.9,px); float body=(1.-smoothstep(L-.1,L+px*.6,abs(o)))*(1.-smoothstep(W-.1,W+px*.6,abs(x)));

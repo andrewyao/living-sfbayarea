@@ -43,14 +43,18 @@ export function geom(p: Int16Array, a: Uint8Array, i: Uint16Array | Uint32Array,
 
 /** One road as it is drawn in one tile: its middle line, how far along each point is, its width in metres and its lanes. */
 export interface Strip { x: number[]; z: number[]; s: number[]; w: number; lanes: number; one: boolean; link: boolean; mat: number; box: [number, number, number, number] }
+/** Added to a road's lane count where its lines break, as at a junction (tools/bake/markings.py PAINTED). It is the same road there. */
+const PAINTED = 64;
 /** Reads the roads back out of the ground overlay, where each is a ribbon of vertices in pairs, left then right. */
 export function roadStrips(p: Int16Array, a: Uint8Array, ox: number, oz: number): Strip[] {
   const out: Strip[] = [], n = p.length / 4, pair = (i: number) => i + 1 < n && a[i * 4] >= MATS.street && a[i * 4] <= MATS.highway && a[i * 4 + 1] === 0 && a[i * 4 + 5] === 255 && a[i * 4 + 4] === a[i * 4];
+  const same = (i: number, j: number) => [0, 2, 3, 4, 6].every((k) => Math.abs(p[i * 4 + k] - p[j * 4 + k]) <= 1);
   for (let i = 0; i < n;) {
     if (!pair(i) || !pair(i + 2)) { i++; continue; }
     const mat = a[i * 4], w = a[i * 4 + 2], info = a[i * 4 + 3], q: Strip = { x: [], z: [], s: [], w: w / 4, lanes: Math.max(1, info & 15), one: (info & 16) > 0, link: (info & 32) > 0, mat, box: [Infinity, Infinity, -Infinity, -Infinity] };
     // the length along the road only grows within one ribbon, so a step back is the start of the next
-    for (let along = -Infinity; pair(i) && a[i * 4] === mat && a[i * 4 + 2] === w && a[i * 4 + 3] === info && p[i * 4 + 3] > along; i += 2) {
+    for (let along = -Infinity; pair(i) && a[i * 4] === mat && a[i * 4 + 2] === w && ((a[i * 4 + 3] ^ info) & ~PAINTED) === 0 && (p[i * 4 + 3] > along || same(i, i - 2)); i += 2) {
+      if (along > -Infinity && same(i, i - 2)) continue; // where the lines break the ribbon is cut, and the next one begins on the same spot
       along = p[i * 4 + 3]; const x = (p[i * 4] + p[i * 4 + 4]) / 32 + ox, z = (p[i * 4 + 2] + p[i * 4 + 6]) / 32 + oz, k = q.x.length;
       q.s.push(k ? q.s[k - 1] + Math.hypot(x - q.x[k - 1], z - q.z[k - 1]) : 0); q.x.push(x); q.z.push(z); const b = q.box; b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z);
     }

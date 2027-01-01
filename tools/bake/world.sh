@@ -26,6 +26,8 @@ if "$PY" -c "import json,sys; sys.exit(not (json.load(open('$C/bake.json')).get(
   uv pip install -q --python "$PY" -r $B/requirements.txt; "$PY" $B/fetch_ept.py "$G/lidar" "$G/land.json"
   [ -z "$(cfg roofColour)" ] || "$PY" $B/fetch_naip.py "$G/photo" "$G/land.json"
 fi
+# what is painted on the streets; older than the extract, it is made again
+[ -z "$(cfg markings)" ] || [ "$G/osm/paint.json" -nt "$G/osm/region.osm.pbf" ] || "$PY" $B/osm_paint.py "$G/osm/region.osm.pbf" "$G/osm/paint.json"
 "$PY" $B/bake.py "$G" "$OUT"
 "$PY" $B/shore.py "$G" "$OUT"
 "$PY" $B/shapes.py "$G" "$OUT"
