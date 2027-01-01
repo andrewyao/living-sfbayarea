@@ -9,6 +9,7 @@ import { buildingMaterial, depthMaterial, farDepthMaterial } from './buildings.t
 import { waterMaterial, shore } from './water.ts';
 import type { Sections } from './codec.ts';
 import { kerbs } from './kerbs.ts';
+import { pavement, type Roads, type Strip } from './roads.ts';
 import { bareGeometry, firDepth, firGeometry, firMaterial, lampMaterial, fineBare, fineLeafy, fineTreeMaterial, fineTrees, leafyGeometry, palmGeometry, splitTrees, treeDepth, treeMaterial, treeUniforms, treesNear, type Shape, type Stand } from './trees.ts';
 
 export interface CityMeta {
@@ -17,8 +18,8 @@ export interface CityMeta {
   tiles: Record<'g' | 'f' | 'b' | 'm' | 'l' | 't', [number, number][]>; hoods: { n: string; x: number; y: number; a: number; r: [number, number][] }[]; styles: string[];
 }
 interface Grid { gw: number; gh: number; cell: number }
-type Decoded = { head: any; s: Sections; bytes: number };
-interface Tile { key: string; kind: string; tx: number; ty: number; cx: number; cz: number; state: 0 | 1 | 2 | 3; objs: THREE.Object3D[]; used: number; info?: Int16Array; names?: string[]; bytes: number; wantT: number; fails: number; roads?: Strip[]; paved?: ((x: number, z: number) => boolean) | null; walked?: ((x: number, z: number) => boolean) | null; /** builds its raised sidewalks, until that is done */ raise?: () => void; stands?: THREE.Mesh[] }
+type Decoded = { head: any; s: Sections; bytes: number; streets?: Roads };
+interface Tile { key: string; kind: string; tx: number; ty: number; cx: number; cz: number; state: 0 | 1 | 2 | 3; objs: THREE.Object3D[]; used: number; info?: Int16Array; names?: string[]; bytes: number; wantT: number; fails: number; roads?: Strip[]; decks?: Strip[]; paved?: ((x: number, z: number) => boolean) | null; walked?: ((x: number, z: number) => boolean) | null; /** its curbs are mapped, and its sidewalks still lie flat */ curbed?: boolean; stands?: THREE.Mesh[] }
 
 /** normalized int16 -> metres */
 const SC = 32767 / 16;
@@ -41,39 +42,8 @@ export function geom(p: Int16Array, a: Uint8Array, i: Uint16Array | Uint32Array,
   return g;
 }
 
-/** One road as it is drawn in one tile: its middle line, how far along each point is, its width in metres and its lanes. */
-export interface Strip { x: number[]; z: number[]; s: number[]; w: number; lanes: number; one: boolean; link: boolean; mat: number; box: [number, number, number, number] }
-/** Reads the roads back out of the ground overlay, where each is a ribbon of vertices in pairs, left then right. */
-export function roadStrips(p: Int16Array, a: Uint8Array, ox: number, oz: number): Strip[] {
-  const out: Strip[] = [], n = p.length / 4, pair = (i: number) => i + 1 < n && a[i * 4] >= MATS.street && a[i * 4] <= MATS.highway && a[i * 4 + 1] === 0 && a[i * 4 + 5] === 255 && a[i * 4 + 4] === a[i * 4];
-  for (let i = 0; i < n;) {
-    if (!pair(i) || !pair(i + 2)) { i++; continue; }
-    const mat = a[i * 4], w = a[i * 4 + 2], info = a[i * 4 + 3], q: Strip = { x: [], z: [], s: [], w: w / 4, lanes: Math.max(1, info & 15), one: (info & 16) > 0, link: (info & 32) > 0, mat, box: [Infinity, Infinity, -Infinity, -Infinity] };
-    // the length along the road only grows within one ribbon, so a step back is the start of the next
-    for (let along = -Infinity; pair(i) && a[i * 4] === mat && a[i * 4 + 2] === w && a[i * 4 + 3] === info && p[i * 4 + 3] > along; i += 2) {
-      along = p[i * 4 + 3]; const x = (p[i * 4] + p[i * 4 + 4]) / 32 + ox, z = (p[i * 4 + 2] + p[i * 4 + 6]) / 32 + oz, k = q.x.length;
-      q.s.push(k ? q.s[k - 1] + Math.hypot(x - q.x[k - 1], z - q.z[k - 1]) : 0); q.x.push(x); q.z.push(z); const b = q.box; b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z);
-    }
-    if (q.x.length > 1 && q.s[q.s.length - 1] > 1) out.push(q);
-  }
-  return out;
-}
-/** A filled road surface with no lanes of its own, between mapped curbs (tools/bake/bake.py PAVED). */
-const PAVED = 240, YARD = 16;
-/** The road surface between mapped curbs in one tile, or the sidewalks beside it; null where none is mapped. */
-export function pavement(p: Int16Array, a: Uint8Array, idx: ArrayLike<number>, ox: number, oz: number, what: 'road' | 'sidewalk' = 'road'): ((x: number, z: number) => boolean) | null {
-  const yards = new Map<number, number[]>(), key = (i: number, j: number) => i * 4096 + j;
-  for (let t = 0; t + 2 < idx.length; t += 3) {
-    const o = idx[t] * 4; if (what === 'road' ? a[o + 3] !== PAVED || a[o] !== MATS.street : a[o] !== MATS.sidewalk || a[o + 1] !== 128 || a[o + 2] !== 0) continue; const q = [0, 1, 2].flatMap((k) => [p[idx[t + k] * 4] / 16 + ox, p[idx[t + k] * 4 + 2] / 16 + oz]), X = [q[0], q[2], q[4]], Z = [q[1], q[3], q[5]];
-    for (let i = Math.floor((Math.min(...X) - ox) / YARD); i <= Math.floor((Math.max(...X) - ox) / YARD); i++) for (let j = Math.floor((Math.min(...Z) - oz) / YARD); j <= Math.floor((Math.max(...Z) - oz) / YARD); j++) yards.get(key(i, j))?.push(...q) ?? yards.set(key(i, j), [...q]);
-  }
-  if (!yards.size) return null;
-  return (x, z) => {
-    const l = yards.get(key(Math.floor((x - ox) / YARD), Math.floor((z - oz) / YARD))); if (!l) return false;
-    for (let t = 0; t < l.length; t += 6) { const s = (i: number, j: number) => (l[t + j] - l[t + i]) * (z - l[t + i + 1]) - (l[t + j + 1] - l[t + i + 1]) * (x - l[t + i]), u = s(0, 2), v = s(2, 4), w = s(4, 0); if ((u >= 0 && v >= 0 && w >= 0) || (u <= 0 && v <= 0 && w <= 0)) return true; }
-    return false;
-  };
-}
+/** Metres from a walk to the middle of a tile whose sidewalks are raised for it: a step is too small to see much further. */
+const CURBS_IN = 1100;
 /** Streams and level-of-details the baked city. */
 export class City {
   group = new THREE.Group();
@@ -95,9 +65,9 @@ export class City {
   private farDepth = farDepthMaterial(this.keepVec);
 
   private workers: Worker[] = []; private jobs = new Map<number, { ok: (d: any) => void; no: (e: unknown) => void }>(); private jid = 0;
-  private decode(url: string, grid?: Grid): Promise<any> {
+  private decode(url: string, grid?: Grid, mid?: [number, number]): Promise<any> {
     if (!this.workers.length) for (let i = 0; i < Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 1)); i++) { const w = new Worker(new URL('./tile.worker.ts', import.meta.url), { type: 'module' }); w.onmessage = (e) => { const j = this.jobs.get(e.data.id); this.jobs.delete(e.data.id); if (e.data.error) j?.no(e.data.error); else j?.ok(e.data); }; this.workers.push(w); }
-    return new Promise((ok, no) => { const id = ++this.jid; this.jobs.set(id, { ok, no }); this.workers[id % this.workers.length].postMessage({ id, url, grid }); });
+    return new Promise((ok, no) => { const id = ++this.jid; this.jobs.set(id, { ok, no }); this.workers[id % this.workers.length].postMessage({ id, url, grid, mid }); });
   }
   private async loadTerrain(file: string, g: Grid) {
     const { metres, tex } = (await this.decode(`/city/${file}.bin?v=${this.version}`, { gw: g.gw, gh: g.gh, cell: g.cell })) as { metres: Float32Array; tex: Uint16Array }, m = this.meta;
@@ -150,20 +120,22 @@ export class City {
   private masked(o: THREE.Mesh, t: Tile, which: 'gmask' | 'bmask') { o.onBeforeRender = (_r, _s, _c, _g, mat: any) => { if (!mat.uniforms?.uMaskLo) return; mat.uniforms.uMaskLo.value = (t as any)[which] ?? 0; if (mat.uniforms.uPhoto) this.photo.bind(mat.uniforms, t.cx, t.cz); mat.uniformsNeedUpdate = true; }; }
   /** Near ground and buildings take their photograph as they are drawn: every tile shares one material. */
   private pictured(o: THREE.Mesh, t: Tile) { o.onBeforeRender = (_r, _s, _c, _g, mat: any) => { if (!mat.uniforms?.uPhoto) return; this.photo.bind(mat.uniforms, t.cx, t.cz); mat.uniformsNeedUpdate = true; }; return o; }
+  private place(t: Tile, o: THREE.Mesh, order: number, cast = false) {
+    o.position.set(t.cx, 0, t.cz); o.scale.setScalar(SC); o.renderOrder = order; o.matrixAutoUpdate = false; o.updateMatrix(); o.visible = false; if (cast) { o.userData.cast = true; o.userData.depth = depthMaterial; }
+    this.group.add(o); t.objs.push(o); o.updateMatrixWorld(true);
+  }
   /** Scene objects for a loaded tile, hidden until chosen. */
   private build(t: Tile, d: Decoded) {
     const { head, s } = d; t.bytes = d.bytes;
-    const add = (o: THREE.Mesh, order: number, cast = false) => {
-      o.position.set(t.cx, 0, t.cz); o.scale.setScalar(SC); o.renderOrder = order; o.matrixAutoUpdate = false; o.updateMatrix(); o.visible = false; if (cast) { o.userData.cast = true; o.userData.depth = depthMaterial; }
-      this.group.add(o); t.objs.push(o); o.updateMatrixWorld(true);
-    };
+    const add = (o: THREE.Mesh, order: number, cast = false) => this.place(t, o, order, cast);
     const masked = (o: THREE.Mesh, which: 'gmask' | 'bmask') => this.masked(o, t, which);
     const stand = this.stands.get(t); if (stand) { this.group.remove(stand); stand.geometry.dispose(); this.stands.delete(t); }
     const R = t.kind === 'f' || t.kind === 'l' ? 2900 : 740;
     if (t.kind === 'g') {
+      Object.assign(t, d.streets);
       if (s.bp) add(this.pictured(new THREE.Mesh(geom(s.bp, s.ba, s.bi, R), this.mats.base), t), 0);
       if (s.wp) { raiseReflectingPool(s.wp, t.cx, -t.cz, (e, n) => this.height(e, -n)); add(new THREE.Mesh(geom(s.wp, s.wa, s.wi, R), this.mats.water), 4); (t as any).wet = Math.abs(this.height(t.cx, t.cz) - 2) < 6; }
-      if (s.op) { add(this.pictured(new THREE.Mesh(geom(s.op, s.oa, s.oi, R), this.mats.overlay), t), 1); this.learnStreets(t, s.op, s.oa); t.roads = roadStrips(s.op, s.oa, t.cx, t.cz); t.paved = pavement(s.op, s.oa, s.oi, t.cx, t.cz); if (t.paved) t.raise = () => this.raise(t, s.op, s.oa, s.oi, add); }
+      if (s.op) { add(this.pictured(new THREE.Mesh(geom(s.op, s.oa, s.oi, R), this.mats.overlay), t), 1); this.learnStreets(t, s.op, s.oa); }
       if (s.sp) add(new THREE.Mesh(geom(s.sp, s.sa, s.si, R + 500), this.mats.structure), 6, true);
       if (s.dp) add(new THREE.Mesh(geom(s.dp, s.da, s.di, R + 500), this.mats.raised), 6, true);
     } else if (t.kind === 'f') {
@@ -193,12 +165,18 @@ export class City {
       }
     }
   }
-  /** The raised sidewalks of a tile whose curbs are mapped. */
-  private raise(t: Tile, p: Int16Array, a: Uint8Array, idx: Uint16Array | Uint32Array, add: (o: THREE.Mesh, order: number) => void) {
-    t.walked = pavement(p, a, idx, t.cx, t.cz, 'sidewalk'); const k = kerbs(p, a, idx, t.cx, t.cz, t.paved!, (x, z) => this.streetAngle(x, z)); if (!k) return;
+  private raising = false;
+  /** Nobody sees a curb from above, so a tile whose curbs are mapped raises its sidewalks when a walk comes near, one tile at a time. It is read again then: a city of them is too much to keep at hand. */
+  private raiseNear(v: { x: number; z: number }) {
+    if (this.raising) return; let t: Tile | undefined, d = CURBS_IN; for (const q of this.tiles.values()) { const e = q.curbed && q.state === 2 ? Math.hypot(q.cx - v.x, q.cz - v.z) : Infinity; if (e < d) { t = q; d = e; } }
+    if (!t) return; const q = t; this.raising = true;
+    this.decode(this.url(q)).then(({ s }: Decoded) => this.ready.push(() => { this.raising = false; if (q.state !== 2 || !q.curbed) return; q.curbed = false; this.raise(q, s.op, s.oa, s.oi); this.built++; })).catch(() => setTimeout(() => { this.raising = false; }, 3000));
+  }
+  private raise(t: Tile, p: Int16Array, a: Uint8Array, idx: Uint16Array | Uint32Array) {
+    t.paved = pavement(p, a, idx, t.cx, t.cz); t.walked = pavement(p, a, idx, t.cx, t.cz, 'sidewalk'); const k = kerbs(p, a, idx, t.cx, t.cz, t.paved!, (x, z) => this.streetAngle(x, z)); if (!k) return;
     const g = new THREE.BufferGeometry(); for (let i = 0; i < k.pos.length; i++) k.pos[i] /= 32767;
     g.setAttribute('pos4', once(new THREE.BufferAttribute(k.pos, 4))); g.setAttribute('attr', once(new THREE.BufferAttribute(k.attr, 4, true))); g.setIndex(once(new THREE.BufferAttribute(k.index, 1))); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 40 / SC, 0), 740 / SC);
-    const o = new THREE.Mesh(g, this.mats.kerb); add(o, 2); o.userData.walk = true; t.bytes += k.pos.byteLength + k.attr.byteLength + k.index.byteLength;
+    const o = new THREE.Mesh(g, this.mats.kerb); this.place(t, o, 2); o.userData.walk = true; t.bytes += k.pos.byteLength + k.attr.byteLength + k.index.byteLength;
   }
   private get(kind: string, tx: number, ty: number): Tile | null {
     const k = `${tx}_${ty}`; if (!this.have[kind]?.has(k)) return null;
@@ -207,13 +185,14 @@ export class City {
     return t;
   }
   private want(t: Tile | null, pri: number) { if (!t) return; t.used = this.frame; t.wantT = pri; if (t.state === 0) { t.state = 1; this.queue.push(t); } }
+  private url(t: Tile) { return `/city/${t.kind}/${t.tx}_${t.ty}.bin?v=${this.version}`; }
   private pump() {
     if (this.queue.length > 1) this.queue.sort((a, b) => a.wantT - b.wantT);
     while (this.inflight < 10 && this.queue.length) {
       const t = this.queue.shift()!;
       if (this.frame - t.used > 90) { t.state = 0; continue; }
       this.inflight++;
-      this.decode(`/city/${t.kind}/${t.tx}_${t.ty}.bin?v=${this.version}`)
+      this.decode(this.url(t), undefined, t.kind === 'g' ? [t.cx, t.cz] : undefined)
         .then((d) => this.ready.push(() => { this.build(t, d); t.state = 2; this.built++; }))
         .catch(() => { t.fails++; setTimeout(() => { t.state = 0; }, Math.min(30000, 1000 * 2 ** t.fails)); })
         .finally(() => { this.inflight--; });
@@ -224,8 +203,7 @@ export class City {
   /** Choose levels for this frame. `dist` is camera distance to each tile in metres. */
   update(cam: THREE.PerspectiveCamera, frustum: THREE.Frustum, focus: THREE.Vector3, goal: { x: number; z: number }, budgetMs = 5) {
     this.frame++; if (!!this.visitor !== this.walking) { this.walking = !!this.visitor; for (const m of [this.mats.base, this.mats.overlay, this.mats.bld]) forWalk(m, this.walking); }
-    // nobody sees a curb from above, so they wait for a walk, one tile a frame
-    const v = this.visitor; if (v) for (const t of this.tiles.values()) if (t.raise && Math.hypot(t.cx - v.x, t.cz - v.z) < 1500) { t.raise(); t.raise = undefined; this.built++; break; }
+    if (this.visitor) this.raiseNear(this.visitor);
     const end = performance.now() + budgetMs; while (this.ready.length && performance.now() < end) this.ready.shift()!();
     const pxScale = Math.tan((cam.fov * Math.PI) / 360) * 2, q = this.quality, sph = new THREE.Sphere();
     const NEAR_G = (3300 * q) / pxScale, FULL = (2100 * q) / pxScale, MID = (6400 * q) / pxScale, TREE = (2700 * q) / pxScale, TREE1 = (850 * q) / pxScale, TREE0 = (80 * q) / pxScale; let water = false;
@@ -274,7 +252,7 @@ export class City {
   }
   private evict() {
     const list = [...this.tiles.values()].filter((t) => t.state === 2 && t.kind !== 'f' && t.kind !== 'l').sort((a, b) => a.used - b.used); let bytes = list.reduce((s, t) => s + t.bytes, 0); const cap = this.budget * Math.min(1, this.quality);
-    for (const t of list) { if (bytes < cap || this.frame - t.used < 240) break; bytes -= t.bytes; for (const o of t.objs) { this.group.remove(o); (o as THREE.Mesh).geometry.dispose(); } t.objs = []; t.state = 0; t.info = undefined; t.roads = undefined; t.paved = t.walked = t.raise = undefined; t.stands = undefined; }
+    for (const t of list) { if (bytes < cap || this.frame - t.used < 240) break; bytes -= t.bytes; for (const o of t.objs) { this.group.remove(o); (o as THREE.Mesh).geometry.dispose(); } t.objs = []; t.state = 0; t.info = undefined; t.roads = t.decks = undefined; t.paved = t.walked = t.curbed = undefined; t.stands = undefined; }
   }
   /** March a ray through building boxes of loaded tiles. Returns the first building hit; its id is the tile and the record's place in it. */
   // ---- the city in a chosen year. A city may bake, beside its tiles, the year of the building each vertex belongs to
@@ -349,8 +327,8 @@ export class City {
     return out;
   }
   /** The roads of the loaded ground tiles that come within r metres of a point. */
-  roadsNear(x: number, z: number, r: number): Strip[] {
-    const out: Strip[] = []; for (const t of this.tiles.values()) if (t.roads && Math.abs(t.cx - x) < 500 + r && Math.abs(t.cz - z) < 500 + r) for (const q of t.roads) if (q.box[0] < x + r && q.box[2] > x - r && q.box[1] < z + r && q.box[3] > z - r) out.push(q);
+  roadsNear(x: number, z: number, r: number, decks = false): Strip[] {
+    const out: Strip[] = []; for (const t of this.tiles.values()) if (Math.abs(t.cx - x) < 500 + r && Math.abs(t.cz - z) < 500 + r) for (const l of decks ? [t.roads, t.decks] : [t.roads]) for (const q of l ?? []) if (q.box[0] < x + r && q.box[2] > x - r && q.box[1] < z + r && q.box[3] > z - r) out.push(q);
     return out;
   }
   /** The direction (radians, scene x/z) of the street nearest a point within about 40 m, or null. */

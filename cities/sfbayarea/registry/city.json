@@ -81,9 +81,9 @@
   "license": "Public domain (PDDL)",
   "tested": {
    "at": "2026-12-29",
-   "result": "218 blocks and 75 islands beside Market, Valencia and Lombard streets"
+   "result": "5,608 blocks and 1,106 islands across San Francisco"
   },
-  "limitations": "From working drawings, so some lines are missing or out of date. Used only along the three street walks; elsewhere, and where a curb is missing, sidewalks are a strip of set width.",
+  "limitations": "From working drawings last changed in 2016, so some lines are missing or out of date. A street with a curb missing on either side, or rebuilt since, keeps a road and sidewalks of set width.",
   "auth": "None",
   "pricing": "Free",
   "rateLimit": "None published",

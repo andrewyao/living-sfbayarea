@@ -14,7 +14,7 @@ export const U = {
   uShadowMap: { value: null as THREE.Texture | null }, uShadowMat: { value: new THREE.Matrix4() }, uShadowOn: f(1), uShadowTexel: f(1 / 4096), uShadowWorld: f(1),
   uNoise: { value: null as THREE.Texture | null }, uHeight: { value: null as THREE.Texture | null }, uHeightBox: { value: new THREE.Vector4(0, 0, 1, 1) },
   uCloudOff: { value: new THREE.Vector2() }, uCloud: f(0.2), uWind: { value: new THREE.Vector2(1, 0) }, uTide: f(0), uWave: f(0.4),
-  uRefl: f(0), uReflOn: f(0), uReflTex: { value: null as THREE.Texture | null }, uRes: { value: new THREE.Vector2(1, 1) }, uTraffic: f(0.5), uTrafficOn: f(1), uCarNear: f(0), /** 1 during a street walk */ uWalk: f(0),
+  uRefl: f(0), uReflOn: f(0), uReflTex: { value: null as THREE.Texture | null }, uRes: { value: new THREE.Vector2(1, 1) }, uTraffic: f(0.5), uTrafficOn: f(1), uCarNear: f(0), /** the middle of the ground where cars are solid; uCarNear is how far round it */ uCarAt: { value: new THREE.Vector2() }, /** 1 during a street walk */ uWalk: f(0),
   /** street lamps with posts round a visitor (live/dressing.ts): where each head is, and how strongly it counts */ uLampAt: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) }, uLampN: f(0), /** the walked street here: a point on it and its direction */ uStreet: { value: new THREE.Vector4(0, 0, 1, 0) }, /** where every post near the visitor stands */ uPost: { value: Array.from({ length: POSTS }, () => new THREE.Vector2()) }, uPostN: f(0),
   uXray: f(0), uPx: f(0.001), uMoonDir: v3(-0.4, 0.5, 0.2), uMoon: f(0), uFlash: f(0), uPlain: f(0),
 };

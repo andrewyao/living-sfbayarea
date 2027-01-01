@@ -1,12 +1,13 @@
 """Paint on made-up streets: a two-way street from west to east, crossed by another at x = 200."""
-import json, sys, unittest
+import sys, unittest
 from pathlib import Path
 import shapely
 from shapely.geometry import LineString, Point, box
 CITY = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(CITY.parents[1] / 'tools' / 'bake'))
 from curbs import Curbs
-from markings import DASH, LADDER, SINGLE, STOP, WHITE, YELLOW, ZEBRA, Markings, Way
+from markings import DASH, FILL, LADDER, LINES, SINGLE, STOP, WHITE, YELLOW, ZEBRA, Markings, Way
+from osm_paint import bikes, settle, style
 
 A, B = LineString([(0, 0), (400, 0)]), LineString([(200, -70), (200, 70)])
 ring = lambda *b: list(box(*b).exterior.coords[:-1])
@@ -72,9 +73,54 @@ class Crossings(unittest.TestCase):
         east = {'line': [[212, -9], [212, 9]], 'paint': 'zebra', 'signals': True}; self.assertFalse(of(paint(one=True, crossings=[east]), STOP)); self.assertTrue(of(paint(crossings=[east]), STOP))
 
 
-class Data(unittest.TestCase):
-    def test_file_is_whole(self):
-        d = json.loads((CITY / 'markings.json').read_text()); self.assertGreater(len(d['crossings']), 300); self.assertLessEqual({c['paint'] for c in d['crossings']}, {'zebra', 'ladder', 'lines', None}); self.assertLessEqual({b['side'] for b in d['bikes']}, {'l', 'r', 'lr'})
+class NoCurbs(unittest.TestCase):
+    """Streets nobody has mapped the curbs of: ground.ts draws the lanes, and only what goes over them is a stroke."""
+    WAYS = [Way(A, 4, 7.8, 2, False, 'A'), Way(B, 5, 6.4, 2, False, 'B')]
+    def paint(self, ways=WAYS, crossings=(), stops=()): return Markings({'crossings': list(crossings), 'stops': list(stops), 'bikes': []}, None, ways)
+
+    def test_lines_break_at_the_junction_and_nowhere_else(self):
+        m = self.paint(); self.assertEqual(m.strokes, []); (a, b), = m.along(A, 4, False); self.assertAlmostEqual(a, 195.3, delta=.01); self.assertAlmostEqual(b, 204.7, delta=.01)
+
+    def test_lines_break_under_a_crosswalk_away_from_a_junction(self): self.assertEqual([(round(a, 1), round(b, 1)) for a, b in self.paint(crossings=[{'line': [[90, -9], [90, 9]], 'paint': 'zebra', 'signals': False}]).along(A, 4, False)], [(87.6, 92.4), (195.3, 204.7)])
+
+    def test_each_part_of_a_street_gets_its_own_breaks(self):
+        west, east = LineString([(0, 0), (150, 0)]), LineString([(150, 0), (400, 0)]); m = self.paint([Way(west, 4, 7.8, 2, False, 'A'), Way(east, 4, 7.8, 2, False, 'A'), self.WAYS[1]])
+        self.assertEqual(m.along(west, 4, False), []); self.assertEqual([(round(a, 1), round(b, 1)) for a, b in m.along(east, 4, False)], [(45.3, 54.7)])
+
+    def test_crosswalk_is_as_wide_as_the_road_is_drawn(self):
+        k, = of(self.paint(crossings=[west('zebra')]).strokes, ZEBRA); self.assertAlmostEqual(k.line.length, 7.8, delta=.01); self.assertTrue(k.on.equals(A))
+
+    def test_crossing_mapped_as_a_spot_runs_square_over_the_street(self):
+        spot = {'at': [186, 0], 'paint': 'lines', 'signals': False}; k, = of(self.paint(crossings=[spot]).strokes, LINES); self.assertEqual(k.line.bounds, (186, -3.9, 186, 3.9))
+        self.assertFalse(of(self.paint(crossings=[spot, west('zebra')]).strokes, LINES))       # the same crossing, mapped as a line
+        self.assertEqual(self.paint(crossings=[{**spot, 'at': [186, 8]}]).strokes, [])      # on no street
+
+    def test_stop_sign_alone_has_a_line(self):
+        k, = self.paint(stops=[[200, -12]]).strokes; self.assertEqual(k.paint, STOP); self.assertAlmostEqual(k.line.centroid.y, -12); self.assertGreater(k.line.centroid.x, 200)      # northbound keeps right, to the east
+        k, = self.paint(stops=[[200, -2]]).strokes; self.assertLess(k.line.centroid.y, -4.9)      # not in the junction
+
+    def test_halves_keep_a_line_each_along_their_own_edge(self):
+        def halves(apart): return self.paint([Way(LineString(c), 4, 7.8, 2, True, 'A') for c in ([(0, -apart), (400, -apart)], [(400, apart), (0, apart)])]).strokes
+        self.assertEqual({(k.paint, round(k.line.centroid.y, 2)) for k in halves(8)}, {(SINGLE, 4.65), (SINGLE, -4.65)})
+        self.assertEqual([(k.paint, round(k.w, 1), round(k.line.centroid.y, 2)) for k in halves(4.4) if k.paint != SINGLE], [(FILL, 1.6, 0)])      # too narrow for a median
+        self.assertEqual([k.paint for k in halves(3)], [YELLOW])
+
+    def test_streets_are_painted_alike_however_the_work_is_shared_out(self):
+        class Small(Markings):
+            def groups(self, size=15): return super().groups(size)
+        key = lambda m: sorted((k.paint, k.line.wkt) for k in m.strokes); args = {'crossings': [west('zebra')], 'stops': [[200, 12]], 'bikes': []}, None, self.WAYS; self.assertGreater(len(Small(*args).groups()), 1); self.assertEqual(key(Small(*args)), key(Markings(*args)))
+
+
+class Extract(unittest.TestCase):
+    def test_style_tells_unpainted_from_unknown(self):
+        for tags, want in (({'crossing:markings': 'zebra'}, 'zebra'), ({'crossing:markings': 'yes'}, 'lines'), ({'crossing:markings': 'no', 'crossing': 'zebra'}, False), ({'crossing': 'unmarked'}, False), ({'crossing': 'traffic_signals'}, None), ({}, None)): self.assertEqual((type(style(tags)), style(tags)), (type(want), want), tags)
+
+    def test_bike_lane_sides(self):
+        for tags, want in (({'cycleway': 'lane'}, 'lr'), ({'cycleway': 'lane', 'oneway': 'yes'}, 'r'), ({'cycleway:left': 'track'}, 'l'), ({'cycleway:right': 'shared_lane'}, '')): self.assertEqual(bikes(tags), want)
+
+    def test_each_crossing_is_kept_once(self):
+        a, b = [[0, 0], [5, 0]], [[0, 9], [5, 9]]; points = {1: ([2, 0], 'zebra', True), 2: ([2, 9], 'lines', False), 3: ([2, 20], 'ladder', False), 4: ([2, 30], None, True)}
+        self.assertEqual(settle([(a, [1], None, False), (b, [2], False, False)], points), [{'line': a, 'paint': 'zebra', 'signals': True}, {'at': [2, 20], 'paint': 'ladder', 'signals': False}])
 
 
 if __name__ == '__main__': unittest.main()

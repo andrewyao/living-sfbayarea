@@ -27,7 +27,7 @@ void main(){ vec4 A=floor(attr*255.+.5); vec4 w=modelMatrix*vec4(pos4.xyz,1.); v
 
 const FRAG = COMMON_FRAG + /* glsl */ `
 varying vec3 vW; varying float vAlong; varying float vMat; varying float vW8; varying float vInfo; varying float vAcross; varying vec2 vL;
-uniform vec3 uPal[${PAL.length}]; uniform float uMode,uCarNear; uniform vec2 uFarO; uniform float uMaskLo;
+uniform vec3 uPal[${PAL.length}]; uniform float uMode,uCarNear; uniform vec2 uFarO,uCarAt; uniform float uMaskLo;
 ${PHOTO_FRAG}
 ${'' /* runway axes from city.json thresholds (x, z of each end); markings measure from them, not from the baked ribbon */}
 uniform vec4 uRwy[8]; uniform float uRwyN, uRwyHW;
@@ -35,6 +35,13 @@ uniform vec4 uRwy[8]; uniform float uRwyN, uRwyHW;
 vec3 rwyAt(vec2 p){ vec3 best=vec3(-1.,1e9,0.); for(int i=0;i<8;i++){ if(float(i)>=uRwyN) break; vec4 r=uRwy[i]; vec2 a=r.xy, b=r.zw, d=b-a; float L=length(d); vec2 u=d/L; float t=dot(p-a,u), o=dot(p-a,vec2(-u.y,u.x));
   if(t>-60.&&t<L+60.&&abs(o)<abs(best.y)) best=vec3(min(t,L-t),o,L); } return best; }
 float band(float x,float c,float w,float aa){return 1.-smoothstep(w,w+aa,abs(x-c));}
+${'' /* road paint wears: some blocks were painted lately and some long ago (age, 0 to 1), and the older it is the more has chipped off. rub: how much wheels add */}
+float paintAge(vec2 q){ return smoothstep(.3,.7,noise(q*.009)*.55+noise(q.yx*.0031+.37)*.45); }
+float paintLeft(vec2 q,float age,float rub,float px){
+  float chips=noise(q*.19)*.45+noise(mat2(.8,.6,-.6,.8)*q*.53+.2)*.35+noise(q.yx*1.9+.6)*.2, t=mix(.20,.38,age)+rub, soft=.10+.10*smoothstep(.02,.3,px);
+  ${'' /* a ghost of it stays in the pores of the road */}
+  return mix(.22,1.,smoothstep(t-soft,t+soft,chips))*mix(.82,.58,age)*(.86+.28*noise(q*.37)); }
+vec3 paintTone(vec3 c,float age){ return mix(c*.92,c*vec3(.74,.73,.71),age); }
 #ifdef WALK
 ${'' /* ---- what a street is made of, close to. Each leaves the surface's colour, the way it faces and how rough it is; the detail goes as a pixel outgrows it */}
 vec3 bump(vec3 N,vec2 p,float k){ float e=.004, n=noise(p); return normalize(N+vec3(n-noise(p+vec2(e,0.)),0.,n-noise(p+vec2(0.,e)))*k); }
@@ -87,24 +94,23 @@ void main(){
     road=1.; float ax=abs(vAcross), hw=vW8*.5, d=vAcross*hw, aa=px*.9; float n=floor(mod(vInfo,16.)+.5), one=step(15.5,mod(vInfo,32.));
     alb*=.94+.1*noise(vW.xz*.021); bool stroke=m==30&&vInfo>240.5;
     #ifdef WALK
-    if(street&&m>=30&&m<=32){ float k=stroke||vInfo>239.?0.:max(n,1.), w=(hw*2.-(m==32?2.4:m==31?1.6:2.))/max(k,1.); vec3 was=alb; asphalt(alb,N,rgh,px,d,w,k); alb=mix(alb,was*.62,smoothstep(.8,2.5,px)); }
+    if(street&&m>=30&&m<=32){ float k=stroke||vInfo>238.5?0.:max(n,1.), w=(hw*2.-(m==32?2.4:m==31?1.6:2.))/max(k,1.); vec3 was=alb; asphalt(alb,N,rgh,px,d,w,k); alb=mix(alb,was*.62,smoothstep(.8,2.5,px)); }
     #endif
     ${'' /* paint of its own along a stroke (tools/bake/markings.py), clear of which the road shows */}
     if(m==30&&vInfo>240.5){
-      float k=floor(vInfo+.5)-241.; bool lane=k<2.5||k>6.5, yel=k>.5&&k<1.5||k>6.5;
+      float k=floor(vInfo+.5)-241., age=paintAge(vW.xz), rag=(noise(vW.xz*1.3)-.5)*.07*smoothstep(.15,.03,px), rub=0.; bool lane=k<2.5||k>6.5, yel=k>.5&&k<1.5||k>6.5;
       ${'' /* a line running away from the eye stays wide enough to see long after its length has shrunk to nothing */}
-      float qx=lane?length(vec2(dFdx(d),dFdy(d))):px, vis=smoothstep(1.3,.25,qx), a=0.; if(lane){ aa=qx*.9; a=yel&&k<2.?band(ax*hw,.16,.05,aa):band(d,0.,.06,aa); }
+      float qx=lane?length(vec2(dFdx(d),dFdy(d))):px, vis=smoothstep(1.3,.25,qx), a=0.; if(lane){ aa=qx*.9; a=yel&&k<2.?band(ax*hw+rag*.5,.16,.05,aa):band(d+rag*.5,0.,.06,aa); }
       if(k>1.5&&k<2.5) a*=mix(step(.6,fract(vAlong/12.)),.4,smoothstep(2.,6.,px));
-      if(k>2.5&&k<4.5) a=1.-smoothstep(.3,.3+aa,abs(fract(vAlong/1.2)-.5)*1.2);
-      if(k>3.5&&k<5.5) a=max(a,band(ax*hw,hw-.16,.14,aa));
+      if(k>2.5&&k<4.5) a=1.-smoothstep(.3,.3+aa,abs(fract(vAlong/1.2)-.5)*1.2+rag);
+      if(k>3.5&&k<5.5) a=max(a,band(ax*hw+rag,hw-.16,.14,aa));
       if(k>5.5&&k<6.5) a=1.;
-      a*=vis*(.72+.2*noise(vW.xz*1.7)); ${'' /* tyres have worn the paint off the high stones */}
-      #ifdef WALK
-      if(street) a*=1.-.42*smoothstep(.52,.70,noise(vW.xz*.9)*.55+noise(vW.xz*.11)*.45)*smoothstep(.12,.02,px);
-      #endif
-      if(a<.04) discard; vec3 pc=yel?vec3(.86,.66,.2):vec3(.93,.91,.86); if(uWalk>.5) pc*=.72; alb=mix(alb,pc,a); rgh=mix(rgh,.55,a);
+      ${'' /* every car crosses a crosswalk or a stop line, in much the same two tracks */}
+      if(!lane) rub=.03+.06*cos(vAlong*3.81);
+      a*=vis*paintLeft(vW.xz,age,rub,px);
+      if(a<.04) discard; vec3 pc=paintTone(yel?vec3(.86,.66,.2):vec3(.93,.91,.86),age); if(uWalk>.5) pc*=.72; alb=mix(alb,pc,a); rgh=mix(rgh,.55,a);
     } else if(m>=30&&m<=32){
-      float qx=uWalk>.5?length(vec2(dFdx(d),dFdy(d))):px, vis=smoothstep(1.3,.25,qx), dash=uWalk>.5?mix(step(.6,fract(vAlong/12.)),.4,smoothstep(2.,6.,px)):step(.6,fract(vAlong/12.)); aa=qx*.9; vec3 wl=vec3(.93,.91,.86), yl=vec3(.86,.66,.2);
+      float qx=uWalk>.5?length(vec2(dFdx(d),dFdy(d))):px, vis=smoothstep(1.3,.25,qx), dash=uWalk>.5?mix(step(.6,fract(vAlong/12.)),.4,smoothstep(2.,6.,px)):step(.6,fract(vAlong/12.)); aa=qx*.9; float age=paintAge(vW.xz); if(vis>0.) vis*=paintLeft(vW.xz,age,0.,px)*1.12; vec3 wl=paintTone(vec3(.93,.91,.86),age), yl=paintTone(vec3(.86,.66,.2),age);
       float lw=(hw*2.-(m==32?2.4:m==31?1.6:2.))/max(n,1.);
       if(n>1.5&&vInfo<63.5){ for(float k=1.;k<n;k++){ float c=-lw*n*.5+lw*k; bool ctr=one<.5&&abs(k-floor(n*.5))<.1; if(ctr) alb=mix(alb,yl,(band(d,c-.16,.05,aa)+band(d,c+.16,.05,aa))*.8*vis*step(30.5,float(m)+.6)); else alb=mix(alb,wl,band(d,c,.07,aa)*dash*.75*vis); } }
       if(m>=31&&vInfo<63.5) alb=mix(alb,wl,band(abs(d),hw-.55,.07,aa)*.5*vis);
@@ -171,12 +177,12 @@ void main(){
   ${'' /* apron floodlights: sodium pools on a 70 m grid, so the stands read at night */}
   if(m==19&&uLamps>.01){ vec2 c=vW.xz/70.; vec2 f=fract(c)-.5; float pool=exp(-dot(f,f)*9.)*step(.35,h21(floor(c))); emit+=vec3(1.,.72,.38)*alb*pool*uLamps*.9; }
   ${'' /* representative traffic: simulated, density follows observed/typical conditions */}
-  ${'' /* near a visitor on a street the cars are solid (live/cars.ts) */}
-  if(uTrafficOn>.5&&m>=30&&m<=32&&vInfo<239.&&(uCarNear<1.||distance(vW.xz,cameraPosition.xz)>uCarNear)){
+  ${'' /* near to, the cars are solid (live/cars.ts) */}
+  if(uTrafficOn>.5&&m>=30&&m<=32&&vInfo<238.5&&(uCarNear<1.||distance(vW.xz,uCarAt)>uCarNear)){
     float n=max(1.,floor(mod(vInfo,16.)+.5)), one=step(15.5,mod(vInfo,32.)), hw=vW8*.5, lw=(hw*2.-(m==32?2.4:m==31?1.6:2.))/n, d=vAcross*hw+lw*n*.5, ln=floor(d/lw);
     if(ln>=0.&&ln<n){
       float dir=one>.5?1.:(ln>=n*.5?1.:-1.); float spd=(m==32?24.:m==31?10.:7.5)*(.9+.2*h11(ln+3.)); float gap=m==32?42.:m==31?38.:74.;
-      float s=dir*vAlong-uTime*spd; float cell=floor(s/gap); float r=h21(vec2(cell+ln*17.,floor(vInfo)+7.)); float den=uTraffic*(m==32?.95:m==31?.7:.42);
+      float s=dir*vAlong-uTime*spd; float cell=floor(s/gap); float r=h21(vec2(cell+ln*17.,floor(mod(vInfo,64.))+7.)); ${'' /* the same car where the lines break */} float den=uTraffic*(m==32?.95:m==31?.7:.42);
       if(r<den){
         float o=fract(s/gap)*gap-gap*.5+(h11(cell*3.7+ln)-.5)*gap*.4, x=d-(ln+.5)*lw, big=step(.93,h11(cell+9.)); float L=2.2+big*2.4, W=.92+big*.25;
         float vis=smoothstep(2.6,.9,px); float body=(1.-smoothstep(L-.1,L+px*.6,abs(o)))*(1.-smoothstep(W-.1,W+px*.6,abs(x)));
