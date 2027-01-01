@@ -110,3 +110,20 @@ export function carGeometry(kind: CarKind, parked: boolean, plain = false): THRE
   }
   return g.build();
 }
+
+/** The same car for a view from above, where hundreds are on screen: one outline drawn over a few sections, with flat windows, lamps at its corners and four plain wheels. */
+export function miniature(kind: CarKind): THREE.BufferGeometry {
+  const S = SHAPES[kind], { L, W, H, r, axles, glass: [cowl, head, rear, deck] } = S, g = new Skin(), BODY = paint('#ffffff', 1, SURFACE.lacquer), GLASS = paint('#0d1115', 0, SURFACE.glass), TYRE = paint('#141516', 0, SURFACE.rubber), HEAD = paint('#c9cfd1', 0, 2), TAIL = paint('#a01512', 0, 3), DARK = paint('#1b1c1e', 0, SURFACE.rubber);
+  const end = Math.min(deck, L - 0.12), at = [0, 0.3, cowl, head, rear, end, L], up = (i: number) => i === 3 || i === 4;
+  // half a section, from the sill over the shoulder to the middle of the roof
+  const ring = (i: number): V[] => { const d = at[i], z = d - L / 2, w = (W / 2) * (i === 0 || i === 6 ? 0.84 : 1), b = curve(S.belt, d), t = up(i) ? curve(S.roof, d) : b + 0.02, n = up(i) ? w * S.narrow + 0.06 : w * 0.86; return [[w * 0.95, 0.26, z], [w, b * 0.66, z], [w * 0.95, b, z], [n, t, z], [0, t + 0.03, z]]; };
+  const rings = at.map((_, i) => ring(i)), flip = (v: V): V => [-v[0], v[1], v[2]];
+  for (let i = 1; i < at.length; i++) for (let k = 0; k < 4; k++) {
+    const side = k === 2 && i > 2 && i < 6 && !(kind === 'van' && i > 3), pane = k === 3 && (i === 3 || (i === 5 && kind !== 'van')), c = k === 1 && i === 1 ? HEAD : k === 1 && i === 6 ? TAIL : side || pane ? GLASS : k === 0 ? DARK : BODY, A = rings[i - 1], B = rings[i], from: V = [0, 0.5, (at[i] + at[i - 1] - L) / 2];
+    for (const m of [(v: V) => v, flip]) g.quad(m(A[k]), m(A[k + 1]), m(B[k + 1]), m(B[k]), c, from);
+  }
+  for (const [q, s, c] of [[rings[0], 1, HEAD], [rings[6], -1, TAIL]] as const) for (let k = 0; k < 4; k++) g.quad(q[k], q[k + 1], flip(q[k + 1]), flip(q[k]), k === 1 ? c : k ? BODY : DARK, [0, 0.5, q[0][2] + s]);
+  for (const a of axles) for (const s of [-1, 1]) { const N = 6, z = a - L / 2, x = s * (W / 2 + 0.015), q = (k: number, o: number): V => { const t = ((k + 0.5) / N) * Math.PI * 2; return [o, r + Math.cos(t) * r * 1.1, z + Math.sin(t) * r * 1.1]; }; for (let k = 0; k < N; k++) { g.tri(q(k, x), q(k + 1, x), [x, r, z], TYRE, [0, r, z]); if (Math.cos(((k + 1) / N) * Math.PI * 2) < 0.1) g.quad(q(k, x), q(k + 1, x), q(k + 1, x - s * 0.24), q(k, x - s * 0.24), TYRE, [x - s * 0.12, r, z]); } }
+  if (S.sensors) { const w = 0.34, y = H + 0.02, z = 2.5 - L / 2, c = (x: number, h: number, l: number): V => [x * w, y + h, z + l * w], from: V = [0, y, z]; g.quad(c(-0.7, 0.3, -0.7), c(0.7, 0.3, -0.7), c(0.7, 0.3, 0.7), c(-0.7, 0.3, 0.7), DARK, from); for (const [a, b] of [[[-1, -1], [1, -1]], [[1, -1], [1, 1]], [[1, 1], [-1, 1]], [[-1, 1], [-1, -1]]]) g.quad(c(a[0], 0, a[1]), c(b[0], 0, b[1]), c(b[0] * 0.7, 0.3, b[1] * 0.7), c(a[0] * 0.7, 0.3, a[1] * 0.7), DARK, from); }
+  return g.build();
+}

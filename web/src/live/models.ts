@@ -84,7 +84,7 @@ vec3 street(vec3 alb,vec3 N,vec3 V,int k){
   return c; }
 void main(){ vec3 N=normalize(vN); vec3 alb=mix(vC.rgb,vC.rgb*vT,vC.a); float g=floor(vG+.5); vec3 V=normalize(cameraPosition-vW);
   if(g>7.5&&uWalk>.5){ gl_FragColor=vec4(fog(street(alb,N,V,int(g)-8),vW,cameraPosition),1.); return; }
-  vec3 c=lit(alb,N,vW,mix(.7,1.,N.y*.5+.5)); vec3 R=reflect(-V,N); c+=sky(vec3(R.x,abs(R.y),R.z))*(g==1.?.28:.05)*pow(1.-max(dot(N,V),0.),2.)+uSunCol*pow(max(dot(R,uSunDir),0.),40.)*.12;
+  vec3 c=lit(alb,N,vW,mix(.7,1.,N.y*.5+.5)); vec3 R=reflect(-V,N); c+=sky(vec3(R.x,abs(R.y),R.z))*(g==1.?.28:.05)*pow(1.-max(dot(N,V),0.),2.)+uSunCol*pow(max(dot(R,uSunDir),0.),40.)*.12; if(g==8.) c+=sky(vec3(R.x,abs(R.y),R.z))*(.16+.5*pow(1.-max(dot(N,V),0.),3.)); ${'' /* a car's windows from above show the sky */}
   c+=vT*vC.a*.10*(uSkyCol+.05); float L=uLamps; if(g==1.) c+=vec3(1.,.80,.50)*L*1.35; else if(g==7.) c+=vec3(1.,.78,.48)*L*1.5; else if(g==2.) c+=vec3(1.,.95,.82)*(L*7.+.25); else if(g==3.) c+=vec3(1.,.05,.02)*(L*3.+.1); else if(g==4.) c+=vec3(1.,.05,.04)*(L*6.+.3); else if(g==5.) c+=vec3(.1,1.,.3)*(L*5.+.3); else if(g==6.){ float s=smoothstep(.9,1.,sin(uTime*5.+vS.x*40.)); c+=vec3(1.,.9,.85)*s*(L*14.+2.); }
   if(uWalk>.5) c+=lampLight(alb,N,V,vW,.4,.045)+rim(N,V);
   c+=alb*L*.10*vC.a*vT; c+=(vec3(1.,.90,.62)*.9+c*.25)*vS.y*pow(1.-max(dot(N,V),0.),2.2);
@@ -94,13 +94,22 @@ export const vehicleMat = new THREE.ShaderMaterial({ uniforms: { ...U, uGhost: {
 export const ghostMat = new THREE.ShaderMaterial({ uniforms: { ...U, uGhost: { value: 1 } }, vertexShader: VS, fragmentShader: FS, transparent: true, depthTest: false, depthWrite: false, blending: THREE.NormalBlending });
 export const vehicleDepth = new THREE.ShaderMaterial({ vertexShader: 'void main(){ gl_Position=projectionMatrix*viewMatrix*modelMatrix*instanceMatrix*vec4(position,1.); }', fragmentShader: 'void main(){}', colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 });
 
+/** What a car seen from above does to the road it stands on: shades it, and after dark lights it ahead and reddens it behind (as ground.ts does for the flat ones). */
+export const underCar = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+  vertexShader: COMMON_VERT + 'varying vec3 vW; varying vec2 vQ; varying vec2 vO; uniform vec3 uSunDir; void main(){ mat3 R=mat3(instanceMatrix); vec4 w=modelMatrix*instanceMatrix*vec4(position,1.); vW=w.xyz; vQ=position.xz; vO=-(transpose(R)*uSunDir).xz/max(uSunDir.y,.4)*.6; gl_Position=projectionMatrix*viewMatrix*w; }',
+  fragmentShader: COMMON_FRAG + `varying vec3 vW; varying vec2 vQ; varying vec2 vO; float slab(vec2 p,float soft){ vec2 d=abs(p)-vec2(.86,2.25); return 1.-smoothstep(-soft,soft,max(d.x,d.y)); }
+void main(){ float px=length(dFdx(vW))+length(dFdy(vW)), sun=clamp((uSunCol.x+uSunCol.y)*.6,0.,1.)*(1.-uCloud*.6), a=max(slab(vQ,.25+px*.5)*.55,slab(vQ-vO,.22+px*.5)*.5*sun);
+  float o=-vQ.y, L=2.3, hl=exp(-pow(max(0.,o-L)/6.,2.)-vQ.x*vQ.x*.5)*step(L-.3,o)*smoothstep(15.,9.,o), tl=exp(-pow((o+L)/1.1,2.)-vQ.x*vQ.x*.9), gl=max(uLamps,uWet*.35)*mix(1.,2.1,smoothstep(.5,2.5,px));
+  vec3 air=fog(vec3(1.),vW,cameraPosition)-fog(vec3(0.),vW,cameraPosition); gl_FragColor=vec4((vec3(1.,.92,.76)*hl*.8+vec3(1.,.06,.03)*tl*.9)*gl*air,a*air.x); }` });
+export const underCarGeometry = () => { const g = new THREE.BufferGeometry(), v = [-3, 15, 3, 15, 3, -6, -3, -6], at = [0, 2, 1, 0, 3, 2]; g.setAttribute('position', new THREE.Float32BufferAttribute(at.flatMap((i) => [v[i * 2], 0.03, -v[i * 2 + 1]]), 3)); for (const [k, n] of [['normal', 3], ['col', 4], ['glow', 1]] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(new Float32Array(6 * n), n)); return g; };
+
 /** One GPU-instanced batch per miniature. */
 export class Batch {
   mesh: THREE.InstancedMesh; n = 0; private tint: THREE.InstancedBufferAttribute; private state: THREE.InstancedBufferAttribute; cap: number;
-  constructor(private geo: THREE.BufferGeometry, private ghost: boolean, private parent: THREE.Group, private reg: (o: THREE.Object3D) => void, cap = 32) { this.cap = cap; this.mesh = null!; this.tint = null!; this.state = null!; this.make(); }
+  constructor(private geo: THREE.BufferGeometry, private ghost: boolean, private parent: THREE.Group, private reg: (o: THREE.Object3D) => void, cap = 32, private mat = ghost ? ghostMat : vehicleMat) { this.cap = cap; this.mesh = null!; this.tint = null!; this.state = null!; this.make(); }
   private make() {
     const g = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'col', 'glow']) g.setAttribute(k, this.geo.getAttribute(k)); this.tint = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 3), 3); this.state = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 2), 2); g.setAttribute('iTint', this.tint); g.setAttribute('iState', this.state);
-    const m = new THREE.InstancedMesh(g, this.ghost ? ghostMat : vehicleMat, this.cap); m.frustumCulled = false; m.renderOrder = this.ghost ? 40 : 10; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData.depth = vehicleDepth; m.matrixAutoUpdate = false; if (this.mesh) { (m.instanceMatrix.array as Float32Array).set(this.mesh.instanceMatrix.array as Float32Array); this.parent.remove(this.mesh); this.mesh.visible = false; /* still listed as a caster of shadows */ this.mesh.dispose(); } this.mesh = m; this.parent.add(m); if (!this.ghost) this.reg(m);
+    const m = new THREE.InstancedMesh(g, this.mat, this.cap); m.frustumCulled = false; m.renderOrder = this.ghost ? 40 : 10; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData.depth = vehicleDepth; m.matrixAutoUpdate = false; if (this.mesh) { (m.instanceMatrix.array as Float32Array).set(this.mesh.instanceMatrix.array as Float32Array); this.parent.remove(this.mesh); this.mesh.visible = false; /* still listed as a caster of shadows */ this.mesh.dispose(); } this.mesh = m; this.parent.add(m); if (!this.ghost) this.reg(m);
   }
   add(m: THREE.Matrix4, c: THREE.Color, seed: number, sel: number) {
     if (this.n >= this.cap) { const t = this.tint.array.slice(0), s = this.state.array.slice(0); this.cap *= 2; this.make(); (this.tint.array as Float32Array).set(t); (this.state.array as Float32Array).set(s); }

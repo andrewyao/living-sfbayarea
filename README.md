@@ -78,7 +78,9 @@ Every street in the Bay Area has lane lines that stop at junctions. Divided stre
 
 In San Francisco, 1,480 of 1,750 km of street also run from curb to curb, with their real width, islands, bike lanes and parking lines. The city last changed its curb map in 2016, so newer bulb-outs and protected bike lanes can be missing. A street whose curbs are missing from that map, or that was rebuilt since, keeps a standard width.
 
-Paint fades out as you zoom away, and the **Photo** layer covers it. Turn arrows and painted words are not drawn. Seen from above, the simulated cars pass under crosswalk stripes.
+Paint fades out as you zoom away, and the **Photo** layer covers it. Turn arrows and painted words are not drawn.
+
+The simulated cars are solid wherever a street is large enough on screen to show its paint. They keep to their lanes, turn at junctions, give way to each other and cross the bridges. They do not know about traffic signals or stop signs. Farther out, they are flat shapes drawn on the road.
 
 ## Walk a street
 

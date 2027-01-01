@@ -160,4 +160,11 @@ The Bay Area's time panel has a slider for the years ahead, from San Francisco's
 - **Lane lines stay in the shader.** Drawing each line as its own strip would add millions of vertices. Cutting each road at its junctions adds about 4%.
 - **The curb map is checked, not trusted.** It comes from working drawings. Road is paved only as far as the first curb seen from the middle of a street, because a park is often mapped as a thin strip along its edge. A street with more than 45 m of curb missing on one side, or that runs more than 20 m through a mapped block, keeps its set width there.
 - **No new files.** The published site is close to its host's limit on files, so paint and curbs go inside the ground tiles.
-- **Not done:** turn arrows, painted words, curb ramps, and simulated cars that pass over the crosswalks when seen from above.
+- **Not done:** turn arrows, painted words and curb ramps.
+
+## Solid cars on the map (Jan 1, 2027)
+
+- **The street walk's traffic, seen from above.** Flat cars are part of the road surface, so paint laid on the road covered them. The map now uses the same driving as the walks, with a model of under 240 triangles.
+- **Streets fill as the view reaches them.** Cars already there drive on, and newcomers start outside the circle that is drawn, so none appears or vanishes in view.
+- **No mapped shadows for these cars.** The shadow map is redrawn a few times a second, and theirs would trail behind. Each car shades the road under it instead.
+- **Parked cars stay on the walks.**
